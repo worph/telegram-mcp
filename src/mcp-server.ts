@@ -5,6 +5,7 @@ import {
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import express, { Request, Response, Router } from "express";
+import { getBearerToken, safeEqual } from "./auth.js";
 import { TelegramBot } from "./bot.js";
 import { AskParams, EditMessageParams, GetAnswerParams, SendMessageParams, SendPhotoParams } from "./types.js";
 import { getMcpInfo } from "./mcp-info.js";
@@ -20,6 +21,21 @@ import {
   setQuestionMessageId,
   waitForAnswer,
 } from "./ask-service.js";
+
+// Bearer auth for /mcp, enforced when MCP_AUTH_TOKEN is set.
+function requireMcpAuth(req: Request, res: Response, next: () => void): void {
+  const expected = process.env.MCP_AUTH_TOKEN;
+  if (!expected) {
+    next();
+    return;
+  }
+  const provided = getBearerToken(req);
+  if (provided && safeEqual(provided, expected)) {
+    next();
+    return;
+  }
+  res.status(401).json({ jsonrpc: "2.0", error: { code: -32001, message: "Unauthorized" }, id: null });
+}
 
 export class MCPServer {
   private bot: TelegramBot;
@@ -496,7 +512,7 @@ export class MCPServer {
     const router = Router();
 
     // Stateless HTTP POST endpoint for direct JSON-RPC calls (e.g. from claude-code-container)
-    router.post("/", express.json(), async (req: Request, res: Response) => {
+    router.post("/", requireMcpAuth, express.json(), async (req: Request, res: Response) => {
       console.log("MCP HTTP POST request received");
 
       const server = this.createServer();

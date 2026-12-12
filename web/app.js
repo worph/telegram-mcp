@@ -3,6 +3,23 @@ let currentConfig = null;
 let currentStatus = null;
 let botRunning = false;
 let csrfToken = null;
+let apiToken = sessionStorage.getItem('telegramMcpApiToken') || '';
+
+// fetch() for /api: sends AUTH_PASSWORD as a bearer token and asks for it on 401.
+async function apiFetch(url, options = {}) {
+  const sent = apiToken;
+  const headers = { ...(options.headers || {}) };
+  if (sent) headers['Authorization'] = 'Bearer ' + sent;
+  const res = await fetch(url, { ...options, headers });
+  if (res.status !== 401) return res;
+  if (apiToken === sent) {
+    const entered = window.prompt('This server is protected. Enter AUTH_PASSWORD:');
+    if (!entered) return res;
+    apiToken = entered;
+    sessionStorage.setItem('telegramMcpApiToken', entered);
+  }
+  return apiFetch(url, options);
+}
 
 // DOM elements
 const telegramSetup = document.getElementById('telegram-setup');
@@ -72,7 +89,7 @@ function updateUI(status) {
 // Load config from server
 async function loadConfig() {
   try {
-    const response = await fetch('/api/config');
+    const response = await apiFetch('/api/config');
     if (!response.ok) throw new Error('Failed to load config');
 
     currentConfig = await response.json();
@@ -88,7 +105,7 @@ async function loadConfig() {
     let webhookUrlValue = currentConfig.telegram.webhookUrl || '';
     if (!webhookUrlValue) {
       try {
-        const pubRes = await fetch('/api/public-url');
+        const pubRes = await apiFetch('/api/public-url');
         if (pubRes.ok) {
           const { webhookUrl: envWebhookUrl } = await pubRes.json();
           if (envWebhookUrl) webhookUrlValue = envWebhookUrl;
@@ -110,7 +127,7 @@ async function loadConfig() {
 // Fetch and update status
 async function updateStatus() {
   try {
-    const response = await fetch('/api/status');
+    const response = await apiFetch('/api/status');
     if (!response.ok) throw new Error('Failed to fetch status');
 
     const status = await response.json();
@@ -152,7 +169,7 @@ async function connectBot() {
       server: { port: 9634 },
     };
 
-    const saveResponse = await fetch('/api/config', {
+    const saveResponse = await apiFetch('/api/config', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(config),
@@ -164,7 +181,7 @@ async function connectBot() {
     }
 
     // Restart bot
-    const restartResponse = await fetch('/api/restart', { method: 'POST' });
+    const restartResponse = await apiFetch('/api/restart', { method: 'POST' });
     if (!restartResponse.ok) {
       const result = await restartResponse.json();
       throw new Error(result.error || 'Failed to restart');
@@ -203,7 +220,7 @@ async function saveTelegram() {
       server: { port: 9634 },
     };
 
-    const response = await fetch('/api/config', {
+    const response = await apiFetch('/api/config', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(config),
@@ -226,7 +243,7 @@ async function saveTelegram() {
 // Restart bot
 async function restartBot() {
   try {
-    const response = await fetch('/api/restart', { method: 'POST' });
+    const response = await apiFetch('/api/restart', { method: 'POST' });
     const result = await response.json();
 
     if (!response.ok) {
@@ -374,7 +391,7 @@ function toggleAbout() {
 // Load MCP server info
 async function loadMcpServerInfo() {
   try {
-    const response = await fetch('/api/mcp-server-info');
+    const response = await apiFetch('/api/mcp-server-info');
     if (!response.ok) return;
     const info = await response.json();
 
@@ -422,7 +439,7 @@ function escapeHtml(str) {
 
 // Connect to the SSE permission stream
 function connectPermissionStream() {
-  const es = new EventSource('/api/permission/stream');
+  const es = new EventSource('/api/permission/stream' + (apiToken ? '?token=' + encodeURIComponent(apiToken) : ''));
 
   es.addEventListener('csrf', (e) => {
     const data = JSON.parse(e.data);
@@ -441,7 +458,9 @@ function connectPermissionStream() {
 
   es.onerror = () => {
     csrfToken = null;
-    // EventSource auto-reconnects; reset token on next csrf event
+    // EventSource auto-reconnects; reset token on next csrf event.
+    // It gives up on a non-200 (e.g. 401 before AUTH_PASSWORD was entered), so retry.
+    if (es.readyState === EventSource.CLOSED) setTimeout(connectPermissionStream, 3000);
   };
 }
 
@@ -464,12 +483,18 @@ function showPermissionDialog(req) {
       <div class="permission-label">Input:</div>
       <pre class="permission-input">${escapeHtml(inputStr)}</pre>
       <div class="permission-timer" id="perm-timer">Expires in ${timeoutSec}s</div>
-      <div class="permission-actions">
-        <button class="btn-primary" onclick="resolveWebPermission('${escapeHtml(req.queryId)}', 'allow')">Allow</button>
-        <button class="btn-secondary" onclick="resolveWebPermission('${escapeHtml(req.queryId)}', 'deny')">Deny</button>
-      </div>
+      <div class="permission-actions"></div>
     </div>
   `;
+  // Build the buttons in the DOM so queryId is never interpolated into an inline handler
+  const actions = overlay.querySelector('.permission-actions');
+  for (const [label, cls, decision] of [['Allow', 'btn-primary', 'allow'], ['Deny', 'btn-secondary', 'deny']]) {
+    const btn = document.createElement('button');
+    btn.className = cls;
+    btn.textContent = label;
+    btn.addEventListener('click', () => resolveWebPermission(req.queryId, decision));
+    actions.appendChild(btn);
+  }
   document.body.appendChild(overlay);
 
   // Countdown timer
@@ -495,7 +520,7 @@ async function resolveWebPermission(queryId, decision) {
   }
 
   try {
-    const response = await fetch('/api/permission/web/resolve', {
+    const response = await apiFetch('/api/permission/web/resolve', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ queryId, decision, csrfToken }),
@@ -851,7 +876,7 @@ async function tgtScanBeacon(key) {
   m._claudeStatus = '';
   rerenderTarget(key);
   try {
-    const res = await fetch('/api/beacon/discover');
+    const res = await apiFetch('/api/beacon/discover');
     const { servers } = await res.json();
     m._beacon = servers || [];
     const claude = detectClaudeTool(m._beacon);
@@ -934,7 +959,7 @@ async function saveAll() {
   }
   try {
     const cfg = { telegram, target, chatTargets, server: currentConfig.server || { port: 9634 } };
-    const res = await fetch('/api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cfg) });
+    const res = await apiFetch('/api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cfg) });
     const result = await res.json();
     if (!res.ok) throw new Error(result.error || 'Failed to save');
     showToast('Saved');

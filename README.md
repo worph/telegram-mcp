@@ -331,6 +331,8 @@ docker compose down
 | `HISTORY_PATH` | Chat history file behind `get_chat_history` | `./data/history.json` |
 | `HISTORY_MAX` | Messages kept per chat in the history | `50` |
 | `DISCOVERY_PORT` | UDP port for the MCP discovery beacon | `9099` |
+| `AUTH_PASSWORD` | When set, the Web UI and `/api/*` require it (`Authorization: Bearer <AUTH_PASSWORD>`; the UI prompts for it). `POST /api/permission` stays open for agents | (none — unauthenticated) |
+| `MCP_AUTH_TOKEN` | When set, `/mcp` requires `Authorization: Bearer <MCP_AUTH_TOKEN>` (add it as a header in MCP client configs, and as `authToken` for a target pointing at this server) | (none — unauthenticated) |
 
 ## License
 

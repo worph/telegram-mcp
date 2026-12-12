@@ -544,7 +544,7 @@ export class TelegramBot {
       this.config.telegram.chatId
     );
 
-    console.log(`Received message from ${messageContext.username || messageContext.userId}: ${messageContext.text}`);
+    console.log(`Received message from ${messageContext.username || messageContext.userId} (${messageContext.text?.length ?? 0} chars)`);
 
     // Record the incoming message so the LLM can later pull it via get_chat_history
     recordMessage(String(message.chat.id), {
@@ -698,7 +698,10 @@ export class TelegramBot {
       } finally {
         clearInterval(typingInterval);
       }
-      console.log("MCP tool result:", result);
+      console.log("MCP tool result received:", {
+        isError: (result as any)?.isError === true,
+        contentItems: Array.isArray((result as any)?.content) ? (result as any).content.length : 0,
+      });
 
       // Send result text back to the user
       const content = (result as any)?.content;

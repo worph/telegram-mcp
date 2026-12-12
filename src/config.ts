@@ -98,6 +98,14 @@ export function maskToken(token: string): string {
   return `${token.substring(0, 5)}${"*".repeat(10)}`;
 }
 
+// authTokens are replaced by an opaque reference to where they live in the
+// current config, so the UI can round-trip them without ever seeing them.
+const MASKED_AUTH_RE = /^\*\*\*masked:(target|chatTargets\.(\d+))\*\*\*$/;
+
+function maskAuthToken<T extends { authToken?: string }>(t: T, ref: string): T {
+  return t.authToken ? { ...t, authToken: `***masked:${ref}***` } : t;
+}
+
 export function getMaskedConfig(config: Config): Config {
   return {
     ...config,
@@ -105,7 +113,30 @@ export function getMaskedConfig(config: Config): Config {
       ...config.telegram,
       botToken: maskToken(config.telegram.botToken),
     },
+    target: maskAuthToken(config.target, "target"),
+    chatTargets: (config.chatTargets || []).map((t, i) => maskAuthToken(t, `chatTargets.${i}`)),
   };
+}
+
+// Replace masked authToken references in an incoming config with the real
+// values from the current config (unresolvable references are dropped).
+export function restoreMaskedAuthTokens(newConfig: Config, currentConfig: Config): void {
+  const resolve = (value: string): string | undefined => {
+    const m = MASKED_AUTH_RE.exec(value);
+    if (!m) return value;
+    if (m[1] === "target") return currentConfig.target?.authToken;
+    return currentConfig.chatTargets?.[Number(m[2])]?.authToken;
+  };
+  const targets: Array<{ authToken?: string }> = [];
+  if (newConfig?.target) targets.push(newConfig.target);
+  if (Array.isArray(newConfig?.chatTargets)) targets.push(...newConfig.chatTargets);
+  for (const t of targets) {
+    if (t && typeof t.authToken === "string") {
+      const real = resolve(t.authToken);
+      if (real === undefined) delete t.authToken;
+      else t.authToken = real;
+    }
+  }
 }
 
 export function getConfigPath(): string {

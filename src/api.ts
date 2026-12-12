@@ -1,12 +1,13 @@
 import * as dgram from "dgram";
-import express, { Request, Response, Router } from "express";
+import express, { NextFunction, Request, Response, Router } from "express";
 import * as os from "os";
 import * as path from "path";
 import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+import { getBearerToken, safeEqual } from "./auth.js";
 import { TelegramBot } from "./bot.js";
-import { getMaskedConfig, loadConfig, saveConfig, validateConfig } from "./config.js";
+import { getMaskedConfig, loadConfig, restoreMaskedAuthTokens, saveConfig, validateConfig } from "./config.js";
 import { MCPClientPool } from "./mcp-client.js";
 import { MCPServer } from "./mcp-server.js";
 import { PermissionService, WebPermissionService } from "./permission-service.js";
@@ -40,14 +41,44 @@ export function createApi(deps: ApiDependencies): express.Application {
   app.use(express.json());
   app.use(express.static(path.join(__dirname, "../web")));
 
+  if (!process.env.AUTH_PASSWORD) {
+    console.warn("[auth] AUTH_PASSWORD is not set — the Web UI and /api are unauthenticated. Set it to protect config and permission approvals.");
+  }
+
   const apiRouter = createApiRouter(deps);
-  app.use("/api", apiRouter);
+  app.use("/api", requireApiAuth, apiRouter);
 
   app.get("/", (_req, res) => {
     res.sendFile(path.join(__dirname, "../web/index.html"));
   });
 
   return app;
+}
+
+// Shared-secret auth for /api. Enforced when AUTH_PASSWORD is set. The Web UI
+// sends it as `Authorization: Bearer <AUTH_PASSWORD>` (EventSource cannot set
+// headers, so the permission stream also accepts `?token=`).
+function requireApiAuth(req: Request, res: Response, next: NextFunction): void {
+  const expected = process.env.AUTH_PASSWORD;
+  if (!expected) {
+    next();
+    return;
+  }
+  // Permission requests are posted by the agent (claude-code-container) to
+  // {{permissionCallbackUrl}} without credentials; approving them still needs auth.
+  if (req.method === "POST" && req.path === "/permission") {
+    next();
+    return;
+  }
+  let provided = getBearerToken(req);
+  if (!provided && req.method === "GET" && req.path === "/permission/stream" && typeof req.query.token === "string") {
+    provided = req.query.token;
+  }
+  if (provided && safeEqual(provided, expected)) {
+    next();
+    return;
+  }
+  res.status(401).json({ error: "Unauthorized" });
 }
 
 function createApiRouter(deps: ApiDependencies): Router {
@@ -73,6 +104,7 @@ function createApiRouter(deps: ApiDependencies): Router {
       if (newConfig.telegram.botToken.includes("*")) {
         newConfig.telegram.botToken = currentConfig.telegram.botToken;
       }
+      restoreMaskedAuthTokens(newConfig, currentConfig);
 
       const validation = validateConfig(newConfig);
       if (!validation.valid) {
@@ -200,7 +232,7 @@ function createApiRouter(deps: ApiDependencies): Router {
   router.post("/permission", async (req: Request, res: Response) => {
     try {
       const params = req.body as HandlePermissionParams;
-      console.log(`[permission] Incoming request: queryId=${params.queryId} tool=${params.toolName} chatId=${params.chatId || "(empty/web)"} input=${JSON.stringify(params.toolInput)}`);
+      console.log(`[permission] Incoming request: queryId=${params.queryId} tool=${params.toolName} chatId=${params.chatId || "(empty/web)"} inputBytes=${params.toolInput ? JSON.stringify(params.toolInput).length : 0}`);
       if (!params.queryId || !params.toolName || !params.toolInput) {
         console.log(`[permission] Rejected: missing required parameters (queryId=${params.queryId}, toolName=${params.toolName}, toolInput=${!!params.toolInput})`);
         res.status(400).json({ error: "Missing required parameters: queryId, toolName, toolInput" });

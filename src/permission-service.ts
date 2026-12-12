@@ -270,7 +270,7 @@ export class WebPermissionService {
       console.log(`[permission:web] No SSE client connected — auto-denying: queryId=${req.queryId} tool=${req.toolName}`);
       return { queryId: req.queryId, decision: "deny", timedOut: true };
     }
-    console.log(`[permission:web] Sending prompt to browser: queryId=${req.queryId} tool=${req.toolName} timeout=${req.timeout || WEB_PERMISSION_TIMEOUT}s input=${JSON.stringify(req.toolInput)}`);
+    console.log(`[permission:web] Sending prompt to browser: queryId=${req.queryId} tool=${req.toolName} timeout=${req.timeout || WEB_PERMISSION_TIMEOUT}s inputBytes=${JSON.stringify(req.toolInput)?.length ?? 0}`);
 
     const timeout = (req.timeout || WEB_PERMISSION_TIMEOUT) * 1000;
 
