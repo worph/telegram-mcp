@@ -53,8 +53,12 @@ A bidirectional Telegram bot that integrates with the Model Context Protocol (MC
 ### Running with Docker (Recommended)
 
 ```bash
-# Copy and edit config
-cp config.example.json config.json
+# Create the shared external networks used by docker-compose.yml (once per host)
+docker network create mcp-network && docker network create mcp-net
+
+# Copy and edit config (the container reads data/config.json)
+mkdir -p data
+cp config.example.json data/config.json
 
 # Start with Docker Compose
 docker compose up -d
@@ -63,7 +67,7 @@ docker compose up -d
 docker logs -f telegram-mcp
 ```
 
-The Web UI will be available at `http://localhost:9634`
+The Web UI will be available at `http://localhost:9634`. If `data/config.json` is missing, the container creates a placeholder config there that you can fill in through the Web UI.
 
 ### Running without Docker
 
@@ -90,8 +94,9 @@ Access the Web UI at `http://localhost:9634` to configure:
 | Field | Description |
 |-------|-------------|
 | Bot Token | Token from BotFather |
-| Mode | `polling` (simple) or `webhook` (production) |
-| Webhook URL | Public URL for webhook mode |
+| Mode | `polling` (simple) or `webhook` (production); defaults to `webhook` when `PUBLIC_URL` is set |
+| Webhook URL | Public URL for webhook mode (defaults to `<PUBLIC_URL>/webhook`) |
+| Default Chat ID (`chatId`) | Optional chat the tools send to when no `chatId` is given (otherwise the last active chat) |
 
 ### Access Control
 
@@ -126,6 +131,7 @@ usernames can be changed or reassigned.
 | URL | The MCP server endpoint |
 | Tool Name | The tool to call on incoming messages (e.g., `query_claude`) |
 | Auth Token | Optional bearer token for authentication |
+| Prompt Template (`promptTemplate`) | Optional text whose `{{variables}}` are resolved and exposed to params as `{{template}}` |
 
 ### Parameter Mapping
 
@@ -144,6 +150,7 @@ Configure how Telegram message data maps to MCP tool parameters:
 | `{{isBot}}` | Whether sender is a bot |
 | `{{languageCode}}` | Sender's language code |
 | `{{permissionCallbackUrl}}` | URL for permission callbacks |
+| `{{template}}` | Resolved `promptTemplate` (the message text if none is set) |
 
 Example mapping:
 ```json
@@ -156,6 +163,10 @@ Example mapping:
 }
 ```
 
+### Per-Chat Targets
+
+`chatTargets` is an optional array of per-chat overrides in `config.json`. Each entry is a full MCP target (`transport`, `url`, `tool`, `params`, optional `authToken`/`promptTemplate`) plus a `chatIds` list, and may set its own `accessMode`/`allowedUsers` for those chats (the global `telegram` access applies when omitted). An incoming message uses the first entry whose `chatIds` contains its chat, otherwise the top-level `target`. See `config.example.json` for an example.
+
 ## MCP Tools Exposed
 
 This server exposes the following MCP tools for LLMs to use:
@@ -166,7 +177,7 @@ Send a text message to a Telegram chat.
 
 ```typescript
 {
-  chatId?: string;     // Target chat ID (optional — defaults to last active chat)
+  chatId?: string;     // Target chat ID (optional — defaults to the configured or last active chat)
   text: string;        // Message content (supports Markdown)
   parseMode?: string;  // "Markdown" or "HTML"
 }
@@ -178,7 +189,7 @@ Send a photo to a Telegram chat.
 
 ```typescript
 {
-  chatId?: string;   // Target chat ID (optional — defaults to last active chat)
+  chatId?: string;   // Target chat ID (optional — defaults to the configured or last active chat)
   url: string;       // Image URL
   caption?: string;  // Optional caption
 }
@@ -191,7 +202,7 @@ Ask the user a question via Telegram and collect their reply (human-in-the-loop)
 ```typescript
 {
   question: string;        // The question to ask
-  chatId?: string;         // Target chat ID (optional — defaults to last active chat)
+  chatId?: string;         // Target chat ID (optional — defaults to the configured or last active chat)
   timeoutSeconds?: number; // How long the question stays open (default and max 86400 = 24h)
   waitSeconds?: number;    // Wait up to 240s for a quick answer within this same call (default 0)
 }
@@ -315,8 +326,11 @@ docker compose down
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `PORT` | Web UI / API port | `9634` |
-| `CONFIG_PATH` | Path to config file | `./config.json` |
-| `PUBLIC_URL` | Public URL for external access | (none) |
+| `CONFIG_PATH` | Path to config file | `./config.json` (`/app/data/config.json` in the Docker image) |
+| `PUBLIC_URL` | Public URL for external access; when set, `mode` defaults to `webhook` and Telegram posts to `<PUBLIC_URL>/webhook` unless `webhookUrl` is set | (none) |
+| `HISTORY_PATH` | Chat history file behind `get_chat_history` | `./data/history.json` |
+| `HISTORY_MAX` | Messages kept per chat in the history | `50` |
+| `DISCOVERY_PORT` | UDP port for the MCP discovery beacon | `9099` |
 
 ## License
 

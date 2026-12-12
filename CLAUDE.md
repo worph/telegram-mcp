@@ -46,6 +46,8 @@ A button can opt into `lockOnTap: true` (callbackData buttons only). On the firs
 - **`src/permission-service.ts`** — Two services: `PermissionService` (Telegram inline keyboard flow) and `WebPermissionService` (SSE-based browser flow with CSRF protection). Permission routing is based on `chatId`: empty → web, otherwise → Telegram.
 - **`src/ask-service.ts`** — In-memory registry for human-in-the-loop questions (`ask`/`get_answer` tools): question lifecycle (pending → answered/expired), long-poll waiters, 24h max TTL, purge ~1h after expiry.
 - **`src/template.ts`** — Recursively resolves `{{variable}}` placeholders in config params against `MessageContext`.
+- **`src/history.ts`** — Rolling per-chat transcript (incoming and outgoing messages) behind `get_chat_history`, persisted with debounced writes to `data/history.json` (`HISTORY_PATH`) and capped per chat (`HISTORY_MAX`).
+- **`src/config.ts`** — Loads, validates and saves `config.json` (`CONFIG_PATH`); writes a placeholder default config when the file is missing, and masks the bot token for API responses.
 - **`src/types.ts`** — Zod schemas for config validation (`ConfigSchema`, `TelegramConfigSchema`, `TargetConfigSchema`) and TypeScript interfaces.
 - **`src/mcp-info.ts`** — Generates Markdown-formatted MCP connection info text.
 - **`web/`** — Static Web UI for runtime configuration, served at `/`.
@@ -77,11 +79,11 @@ The `ask` tool sends a ForceReply question to Telegram and returns a `questionId
 - The text message handler in `bot.ts` is intentionally not awaited — it fires and forgets to prevent grammY's sequential update processing from deadlocking when a permission callback query arrives while the text handler is blocked waiting for MCP.
 - `MCPServer.createRouter()` must be mounted before Express `json()` middleware because MCP transports handle their own body parsing.
 - The `wrapTransport()` function in `mcp-client.ts` silently swallows errors from `notifications/initialized` to handle servers that don't support that notification.
-- Environment variables: `PUBLIC_URL` for external URL resolution, `PORT` for server port override.
+- Environment variables: `PUBLIC_URL` for external URL resolution (also makes `mode` default to `webhook`, with the webhook at `<PUBLIC_URL>/webhook`), `PORT` for server port override, `CONFIG_PATH` for the config file (default `./config.json`; the Docker image sets `/app/data/config.json`), `HISTORY_PATH`/`HISTORY_MAX` for the chat history file and per-chat cap (default `./data/history.json`, 50), `DISCOVERY_PORT` for the UDP discovery beacon (default 9099).
 
 ### Template Variables
 
-Available in `target.params` mappings: `{{text}}`, `{{chatId}}`, `{{userId}}`, `{{username}}`, `{{firstName}}`, `{{lastName}}`, `{{messageId}}`, `{{date}}`, `{{isBot}}`, `{{languageCode}}`, `{{permissionCallbackUrl}}`
+Available in `target.params` mappings: `{{text}}`, `{{chatId}}`, `{{userId}}`, `{{username}}`, `{{firstName}}`, `{{lastName}}`, `{{messageId}}`, `{{date}}`, `{{isBot}}`, `{{languageCode}}`, `{{permissionCallbackUrl}}`, `{{template}}` (the resolved `promptTemplate`, or the message text if none is set)
 
 On an inline-button tap these additional variables are set (empty for normal messages); `{{text}}` is also set to the `callbackData` so `{{text}}`-based configs keep working:
 - `{{callbackData}}` — the tapped button's `callbackData`

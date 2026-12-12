@@ -2,6 +2,8 @@
 
 Technical documentation for building the Telegram MCP bridge.
 
+> **Historical design notes.** This file records the original MVP design and is not kept in sync with the code. For current behaviour see README.md, CLAUDE.md, `src/types.ts`, `src/api.ts`, the Dockerfile and docker-compose.yml. Where they differ, the code wins. Notable differences: the only target transport is `http`, with a required `url` (no `stdio`/`sse`/`command`, so the example config below fails validation); the default port is 9634, not 8080; the timestamp variable is `{{date}}`, not `{{timestamp}}`; `chatId` is optional on `send_message`/`send_photo`; `edit_message`, chat history (`get_chat_history`) and inline keyboards are implemented; `chatTargets` allows several MCP targets; there are no `/api/test-telegram` or `/api/test-mcp` routes; and the real Docker setup is a pnpm multi-stage build that mounts `./data` (config at `/app/data/config.json`).
+
 ## Architecture Decisions
 
 ### Why This Architecture?
