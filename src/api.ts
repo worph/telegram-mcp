@@ -205,26 +205,42 @@ function createApiRouter(deps: ApiDependencies): Router {
       }
     });
 
+    // Respond and close exactly once: an async send failure (e.g. no multicast
+    // route) emits 'error' while the collection timer is still armed, and a
+    // second socket.close() throws ERR_SOCKET_DGRAM_NOT_RUNNING.
+    let done = false;
+    let timer: NodeJS.Timeout | undefined;
+    const finish = (status: number, body: unknown): void => {
+      if (done) return;
+      done = true;
+      if (timer) clearTimeout(timer);
+      try {
+        socket.close();
+      } catch {
+        /* already closed */
+      }
+      if (!res.headersSent) {
+        res.status(status).json(body);
+      }
+    };
+
     socket.on("error", (err) => {
-      socket.close();
-      res.status(500).json({ error: err.message });
+      finish(500, { error: err.message });
     });
 
     socket.bind(0, () => {
       try {
         socket.addMembership("239.255.99.1");
       } catch (err) {
-        socket.close();
-        res.status(500).json({ error: "Multicast not available: " + (err instanceof Error ? err.message : String(err)) });
+        finish(500, { error: "Multicast not available: " + (err instanceof Error ? err.message : String(err)) });
         return;
       }
       const discoveryMsg = Buffer.from(JSON.stringify({ type: "discovery" }));
       const discoveryPort = parseInt(process.env.DISCOVERY_PORT || "9099", 10);
       socket.send(discoveryMsg, discoveryPort, "239.255.99.1");
 
-      setTimeout(() => {
-        socket.close();
-        res.json({ servers });
+      timer = setTimeout(() => {
+        finish(200, { servers });
       }, 2000);
     });
   });

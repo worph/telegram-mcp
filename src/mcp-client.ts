@@ -1,7 +1,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
-import { JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
+import { ErrorCode, JSONRPCMessage, McpError } from "@modelcontextprotocol/sdk/types.js";
 import { Config, TargetConfig } from "./types.js";
 
 /**
@@ -31,6 +31,7 @@ export class MCPClient {
   private client: Client | null = null;
   private transport: Transport | null = null;
   private connected = false;
+  private connecting: Promise<void> | null = null;
 
   constructor(config: TargetConfig) {
     this.config = config;
@@ -40,9 +41,19 @@ export class MCPClient {
     if (this.connected) {
       return;
     }
+    // Concurrent callers share one in-flight handshake instead of each
+    // building (and leaking) their own Client/transport.
+    if (!this.connecting) {
+      this.connecting = this.doConnect().finally(() => {
+        this.connecting = null;
+      });
+    }
+    return this.connecting;
+  }
 
+  private async doConnect(): Promise<void> {
     try {
-      this.client = new Client(
+      const client = new Client(
         {
           name: "telegram-mcp-client",
           version: "1.0.0",
@@ -51,6 +62,7 @@ export class MCPClient {
           capabilities: {},
         }
       );
+      this.client = client;
 
       const url = new URL(this.config.url);
       const headers: Record<string, string> = {};
@@ -66,7 +78,13 @@ export class MCPClient {
 
       this.transport = wrapTransport(rawTransport);
 
-      await this.client.connect(this.transport);
+      await client.connect(this.transport);
+      // If the connection closes later, let the next callTool() reconnect.
+      client.onclose = () => {
+        if (this.client === client) {
+          this.connected = false;
+        }
+      };
       this.connected = true;
       console.log(`MCP Client connected to ${this.config.url} (${this.config.transport})`);
     } catch (error) {
@@ -91,12 +109,13 @@ export class MCPClient {
       await this.connect();
     }
 
-    if (!this.client) {
+    const client = this.client;
+    if (!client) {
       throw new Error("MCP client not connected");
     }
 
     try {
-      const result = await this.client.callTool({
+      const result = await client.callTool({
         name: toolName,
         arguments: params,
       }, undefined, {
@@ -106,6 +125,18 @@ export class MCPClient {
       return result;
     } catch (error) {
       console.error(`Error calling tool ${toolName}:`, error);
+      // A JSON-RPC error returned by the server (or a request timeout) leaves
+      // the session usable. Anything else (HTTP/session-not-found, network,
+      // closed connection) means the session is dead: drop it so the next
+      // call reconnects instead of reusing it forever.
+      const sessionStillValid =
+        error instanceof McpError && error.code !== ErrorCode.ConnectionClosed;
+      if (!sessionStillValid && this.client === client) {
+        this.connected = false;
+        this.client = null;
+        this.transport = null;
+        client.close().catch(() => { /* already broken */ });
+      }
       throw error;
     }
   }

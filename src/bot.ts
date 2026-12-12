@@ -1,4 +1,4 @@
-import { Bot, Context, InlineKeyboard, webhookCallback } from "grammy";
+import { Bot, Context, GrammyError, InlineKeyboard, webhookCallback } from "grammy";
 import crypto from "crypto";
 import * as os from "os";
 import { RequestHandler } from "express";
@@ -12,6 +12,30 @@ import { tryResolveFromMessage } from "./ask-service.js";
 
 // Characters that must be escaped in MarkdownV2 outside of code blocks
 const MD_SPECIAL = /([_*\[\]()~`>#+\-=|{}.!\\])/g;
+
+/** Telegram's maximum length for a text message. */
+const TELEGRAM_MAX_TEXT = 4096;
+
+/**
+ * Split text into chunks Telegram accepts, preferring newline boundaries and
+ * never cutting a UTF-16 surrogate pair in half.
+ */
+function splitForTelegram(text: string, max = TELEGRAM_MAX_TEXT): string[] {
+  const chunks: string[] = [];
+  let rest = text;
+  while (rest.length > max) {
+    let cut = rest.lastIndexOf("\n", max);
+    if (cut <= 0) {
+      cut = max;
+      const code = rest.charCodeAt(cut - 1);
+      if (code >= 0xd800 && code <= 0xdbff) cut--;
+    }
+    chunks.push(rest.slice(0, cut));
+    rest = rest.slice(cut).replace(/^\n/, "");
+  }
+  if (rest) chunks.push(rest);
+  return chunks;
+}
 
 /**
  * Escape text for Telegram MarkdownV2 while preserving common Markdown formatting.
@@ -725,18 +749,25 @@ export class TelegramBot {
   }
 
   private async replyWithMarkdown(ctx: Context, text: string): Promise<void> {
+    for (const chunk of splitForTelegram(text)) {
+      try {
+        await ctx.reply(escapeMarkdownV2(chunk), { parse_mode: "MarkdownV2" });
+      } catch (err) {
+        // Only a 400 (entity parse failure, or escaping pushed the chunk over
+        // the length limit) is worth retrying as plain text; anything else
+        // (blocked, rate-limited, network) would fail the same way again.
+        if (!(err instanceof GrammyError) || err.error_code !== 400) throw err;
+        console.warn("MarkdownV2 reply rejected, falling back to plain text:", err.description);
+        await ctx.reply(chunk);
+      }
+    }
+    // Record only once the reply was actually delivered.
     if (ctx.chat) {
       recordMessage(String(ctx.chat.id), {
         role: "assistant",
         text,
         date: Math.floor(Date.now() / 1000),
       });
-    }
-    try {
-      await ctx.reply(escapeMarkdownV2(text), { parse_mode: "MarkdownV2" });
-    } catch {
-      // Fallback to plain text if MarkdownV2 parsing fails
-      await ctx.reply(text);
     }
   }
 
