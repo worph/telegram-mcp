@@ -54,10 +54,7 @@ export const ConfigSchema = z.object({
 });
 
 // Infer types from schemas
-export type TelegramConfig = z.infer<typeof TelegramConfigSchema>;
 export type TargetConfig = z.infer<typeof TargetConfigSchema>;
-export type ChatTargetConfig = z.infer<typeof ChatTargetSchema>;
-export type ServerConfig = z.infer<typeof ServerConfigSchema>;
 export type Config = z.infer<typeof ConfigSchema>;
 
 // Message context for template resolution

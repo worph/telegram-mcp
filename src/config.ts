@@ -138,7 +138,3 @@ export function restoreMaskedAuthTokens(newConfig: Config, currentConfig: Config
     }
   }
 }
-
-export function getConfigPath(): string {
-  return CONFIG_PATH;
-}

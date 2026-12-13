@@ -138,10 +138,6 @@ export class PermissionService {
     return tools;
   }
 
-  getAllowedTools(): string[] {
-    return [...this.allowedTools];
-  }
-
   private async handleTimeout(queryId: string): Promise<void> {
     const pending = this.pending.get(queryId);
     if (!pending) {
@@ -196,16 +192,6 @@ export class PermissionService {
     } catch (err) {
       console.error("Failed to update permission message:", err);
     }
-  }
-
-  // Get count of pending permissions (for status/debugging)
-  getPendingCount(): number {
-    return this.pending.size;
-  }
-
-  // Check if a permission is pending
-  hasPending(queryId: string): boolean {
-    return this.pending.has(queryId);
   }
 }
 
@@ -319,10 +305,6 @@ export class WebPermissionService {
     } catch {
       return false;
     }
-  }
-
-  isClientConnected(): boolean {
-    return this.sseClient !== null;
   }
 
   private denyAllPending(reason: string): void {

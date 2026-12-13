@@ -219,11 +219,6 @@ export class MCPClientPool {
     this.build(config);
   }
 
-  /** The default (catch-all) client — used for overall status reporting. */
-  getDefaultClient(): MCPClient {
-    return this.defaultClient;
-  }
-
   isConnected(): boolean {
     return this.allClients().some((c) => c.isConnected());
   }
