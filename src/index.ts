@@ -1,4 +1,5 @@
-import { createApi } from "./api.js";
+import { createApi, DEFAULT_DISCOVERY_PORT } from "./api.js";
+import { MAX_WAIT_SECONDS } from "./ask-service.js";
 import { TelegramBot } from "./bot.js";
 import { loadConfig, isPlaceholderConfig } from "./config.js";
 import { MCPClientPool } from "./mcp-client.js";
@@ -76,13 +77,13 @@ async function main(): Promise<void> {
         { name: "send_message", description: "Send a text message to a Telegram chat", inputSchema: { type: "object", properties: { chatId: { type: "string" }, text: { type: "string" }, parseMode: { type: "string", enum: ["Markdown", "HTML"] } }, required: ["text"] } },
         { name: "send_photo", description: "Send a photo to a Telegram chat", inputSchema: { type: "object", properties: { chatId: { type: "string" }, url: { type: "string" }, caption: { type: "string" } }, required: ["url"] } },
         { name: "ask", description: "Ask the user a question via Telegram and collect their reply — returns a questionId to poll with get_answer", inputSchema: { type: "object", properties: { question: { type: "string" }, chatId: { type: "string" }, timeoutSeconds: { type: "number" }, waitSeconds: { type: "number" } }, required: ["question"] } },
-        { name: "get_answer", description: "Get (or long-poll up to 240s for) the user's answer to a question created with ask", inputSchema: { type: "object", properties: { questionId: { type: "string" }, chatId: { type: "string" }, waitSeconds: { type: "number" } } } },
+        { name: "get_answer", description: `Get (or long-poll up to ${MAX_WAIT_SECONDS}s for) the user's answer to a question created with ask`, inputSchema: { type: "object", properties: { questionId: { type: "string" }, chatId: { type: "string" }, waitSeconds: { type: "number" } } } },
         { name: "echo", description: "Echo a message back — useful for testing the MCP connection", inputSchema: { type: "object", properties: { message: { type: "string" } }, required: ["message"] } },
         { name: "mcp_info", description: "Send MCP server installation and connection information to a Telegram chat", inputSchema: { type: "object", properties: { chatId: { type: "string" } } } },
         { name: "get_chat_history", description: "Retrieve recent messages from a Telegram conversation for added context", inputSchema: { type: "object", properties: { chatId: { type: "string" }, limit: { type: "number" } } } },
       ],
       port,
-      listenPort: parseInt(process.env.DISCOVERY_PORT || "9099"),
+      listenPort: parseInt(process.env.DISCOVERY_PORT || String(DEFAULT_DISCOVERY_PORT)),
     });
   });
 

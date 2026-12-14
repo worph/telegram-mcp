@@ -13,6 +13,10 @@ import { MCPServer } from "./mcp-server.js";
 import { PermissionService, WebPermissionService } from "./permission-service.js";
 import { Config, HandlePermissionParams, WebPermissionResolveBody } from "./types.js";
 
+// Beacon discovery: must match the responder in mcp-announce.cjs.
+export const BEACON_MULTICAST_GROUP = "239.255.99.1";
+export const DEFAULT_DISCOVERY_PORT = 9099;
+
 export interface ApiDependencies {
   bot: TelegramBot;
   mcpClient: MCPClientPool;
@@ -230,14 +234,14 @@ function createApiRouter(deps: ApiDependencies): Router {
 
     socket.bind(0, () => {
       try {
-        socket.addMembership("239.255.99.1");
+        socket.addMembership(BEACON_MULTICAST_GROUP);
       } catch (err) {
         finish(500, { error: "Multicast not available: " + (err instanceof Error ? err.message : String(err)) });
         return;
       }
       const discoveryMsg = Buffer.from(JSON.stringify({ type: "discovery" }));
-      const discoveryPort = parseInt(process.env.DISCOVERY_PORT || "9099", 10);
-      socket.send(discoveryMsg, discoveryPort, "239.255.99.1");
+      const discoveryPort = parseInt(process.env.DISCOVERY_PORT || String(DEFAULT_DISCOVERY_PORT), 10);
+      socket.send(discoveryMsg, discoveryPort, BEACON_MULTICAST_GROUP);
 
       timer = setTimeout(() => {
         finish(200, { servers });

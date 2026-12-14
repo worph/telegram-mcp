@@ -1,4 +1,5 @@
 import * as os from "os";
+import { MAX_WAIT_SECONDS } from "./ask-service.js";
 
 export function getMcpInfo(): string {
   const publicUrl = process.env.PUBLIC_URL;
@@ -45,12 +46,12 @@ These tools are already connected to your MCP client. Just call them directly �
 
 4. \`ask\` — Ask the user a question and collect their reply
    • \`question\` (required): The question text
-   • \`waitSeconds\`: Wait up to 240s for a quick answer in the same call
+   • \`waitSeconds\`: Wait up to ${MAX_WAIT_SECONDS}s for a quick answer in the same call
    • Returns a \`questionId\` — poll \`get_answer\` until answered (questions stay open up to 24h)
 
 5. \`get_answer\` — Fetch / long-poll the answer to a question
    • \`questionId\`: From \`ask\` (defaults to the most recent question)
-   • \`waitSeconds\`: Long-poll up to 240s per call
+   • \`waitSeconds\`: Long-poll up to ${MAX_WAIT_SECONDS}s per call
 
 6. \`get_chat_history\` — Retrieve recent messages the bot has seen
    • \`limit\`: Max messages to return (default 20)

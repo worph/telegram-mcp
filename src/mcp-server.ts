@@ -221,7 +221,7 @@ export class MCPServer {
           {
             name: "ask",
             description:
-              "Ask the user a question via Telegram and collect their reply (human-in-the-loop). Sends the question and returns immediately with a questionId — the user's next reply in that chat is captured as the answer instead of being forwarded to the target MCP. Poll get_answer with the questionId until it is answered. Optionally set waitSeconds (max 240) to wait for a quick answer within this same call. If chatId is omitted, uses the configured default or the last active chat.",
+              `Ask the user a question via Telegram and collect their reply (human-in-the-loop). Sends the question and returns immediately with a questionId — the user's next reply in that chat is captured as the answer instead of being forwarded to the target MCP. Poll get_answer with the questionId until it is answered. Optionally set waitSeconds (max ${MAX_WAIT_SECONDS}) to wait for a quick answer within this same call. If chatId is omitted, uses the configured default or the last active chat.`,
             inputSchema: {
               type: "object" as const,
               properties: {
