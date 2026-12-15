@@ -45,3 +45,24 @@ test('spaced asterisks in arithmetic are escaped, not italic', () => {
 test('single _ and * emphasis at word boundaries still becomes italic', () => {
   assert.equal(escapeMarkdownV2('say *hi* and _there_ now'), 'say _hi_ and _there_ now');
 });
+
+test('plain link keeps its URL unchanged', () => {
+  assert.equal(
+    escapeMarkdownV2('See [Foo](https://example.com/a)'),
+    'See [Foo](https://example.com/a)',
+  );
+});
+
+test('link URL with balanced parentheses is kept whole and its ) escaped', () => {
+  assert.equal(
+    escapeMarkdownV2('See [Foo](https://en.wikipedia.org/wiki/Foo_(bar))'),
+    'See [Foo](https://en.wikipedia.org/wiki/Foo_(bar' + B + '))',
+  );
+});
+
+test('backslash in link URL is escaped', () => {
+  assert.equal(
+    escapeMarkdownV2('[x](https://example.com/a' + B + 'b)'),
+    '[x](https://example.com/a' + B + B + 'b)',
+  );
+});

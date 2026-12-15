@@ -46,7 +46,7 @@ export function escapeMarkdownV2(text: string): string {
   // Match code blocks, inline code, bold, italic, strikethrough, links — preserve them; escape the rest.
   // Single `*`/`_` italics only count at word boundaries with non-space text inside the delimiters,
   // so snake_case identifiers and spaced arithmetic (2 * 3 * 4) stay literal and get escaped.
-  const pattern = /(```[\s\S]*?```|`[^`\n]+`|\*\*[\s\S]*?\*\*|(?<![\w*])\*(?![\s*])[^*\n]+(?<![\s*])\*(?![\w*])|__[\s\S]*?__|(?<!\w)_(?![\s_])[^_\n]+(?<!\s)_(?!\w)|~~[\s\S]*?~~|\[([^\]]+)\]\(([^)]+)\))/g;
+  const pattern = /(```[\s\S]*?```|`[^`\n]+`|\*\*[\s\S]*?\*\*|(?<![\w*])\*(?![\s*])[^*\n]+(?<![\s*])\*(?![\w*])|__[\s\S]*?__|(?<!\w)_(?![\s_])[^_\n]+(?<!\s)_(?!\w)|~~[\s\S]*?~~|\[([^\]]+)\]\(((?:[^()]|\([^()]*\))+)\))/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
 
@@ -85,7 +85,8 @@ export function escapeMarkdownV2(text: string): string {
     } else if (token.startsWith("[")) {
       // Link [text](url)
       const linkText = escapeRaw(match[2]);
-      const url = match[3];
+      // Inside the URL part MarkdownV2 requires escaping ")" and backslashes
+      const url = match[3].replace(/([)\\])/g, "\\$1");
       parts.push(`[${linkText}](${url})`);
     }
     lastIndex = match.index + token.length;
