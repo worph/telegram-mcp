@@ -43,8 +43,10 @@ function splitForTelegram(text: string, max = TELEGRAM_MAX_TEXT): string[] {
  */
 export function escapeMarkdownV2(text: string): string {
   const parts: string[] = [];
-  // Match code blocks, inline code, bold, italic, strikethrough, links — preserve them; escape the rest
-  const pattern = /(```[\s\S]*?```|`[^`\n]+`|\*\*[\s\S]*?\*\*|\*[^*\n]+\*|__[\s\S]*?__|_[^_\n]+_|~~[\s\S]*?~~|\[([^\]]+)\]\(([^)]+)\))/g;
+  // Match code blocks, inline code, bold, italic, strikethrough, links — preserve them; escape the rest.
+  // Single `*`/`_` italics only count at word boundaries with non-space text inside the delimiters,
+  // so snake_case identifiers and spaced arithmetic (2 * 3 * 4) stay literal and get escaped.
+  const pattern = /(```[\s\S]*?```|`[^`\n]+`|\*\*[\s\S]*?\*\*|(?<![\w*])\*(?![\s*])[^*\n]+(?<![\s*])\*(?![\w*])|__[\s\S]*?__|(?<!\w)_(?![\s_])[^_\n]+(?<!\s)_(?!\w)|~~[\s\S]*?~~|\[([^\]]+)\]\(([^)]+)\))/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
 

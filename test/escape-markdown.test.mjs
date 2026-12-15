@@ -27,3 +27,21 @@ test('code content without backslashes or backticks is unchanged', () => {
   const input = 'use `a.b()` and' + NL + T + 'js' + NL + 'x = [1];' + NL + T;
   assert.equal(escapeMarkdownV2(input), input);
 });
+
+test('underscores inside snake_case identifiers are escaped, not italic', () => {
+  assert.equal(
+    escapeMarkdownV2('rename my_var and other_var'),
+    'rename my' + B + '_var and other' + B + '_var',
+  );
+});
+
+test('spaced asterisks in arithmetic are escaped, not italic', () => {
+  assert.equal(
+    escapeMarkdownV2('2 * 3 * 4 = 24'),
+    '2 ' + B + '* 3 ' + B + '* 4 ' + B + '= 24',
+  );
+});
+
+test('single _ and * emphasis at word boundaries still becomes italic', () => {
+  assert.equal(escapeMarkdownV2('say *hi* and _there_ now'), 'say _hi_ and _there_ now');
+});
