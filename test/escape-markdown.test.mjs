@@ -1,0 +1,29 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { escapeMarkdownV2 } from '../dist/bot.js';
+
+const B = String.fromCharCode(92); // backslash
+const NL = String.fromCharCode(10); // newline
+const T = '`'.repeat(3); // code-block fence
+
+test('inline code escapes backslashes and keeps delimiters', () => {
+  assert.equal(
+    escapeMarkdownV2('Run `C:' + B + 'Users` now'),
+    'Run `C:' + B + B + 'Users` now',
+  );
+});
+
+test('code block escapes backslashes and backticks, keeps language tag', () => {
+  const input = T + 'python' + NL + 'print(a' + B + 'nb) # `x`' + NL + T;
+  const expected = T + 'python' + NL + 'print(a' + B + B + 'nb) # ' + B + '`x' + B + '`' + NL + T;
+  assert.equal(escapeMarkdownV2(input), expected);
+});
+
+test('single-line code block escapes backslashes', () => {
+  assert.equal(escapeMarkdownV2(T + 'a' + B + 'b' + T), T + 'a' + B + B + 'b' + T);
+});
+
+test('code content without backslashes or backticks is unchanged', () => {
+  const input = 'use `a.b()` and' + NL + T + 'js' + NL + 'x = [1];' + NL + T;
+  assert.equal(escapeMarkdownV2(input), input);
+});

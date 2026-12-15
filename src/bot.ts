@@ -41,7 +41,7 @@ function splitForTelegram(text: string, max = TELEGRAM_MAX_TEXT): string[] {
  * Handles: bold, italic, strikethrough, code/pre blocks, and links.
  * Everything else gets escaped.
  */
-function escapeMarkdownV2(text: string): string {
+export function escapeMarkdownV2(text: string): string {
   const parts: string[] = [];
   // Match code blocks, inline code, bold, italic, strikethrough, links — preserve them; escape the rest
   const pattern = /(```[\s\S]*?```|`[^`\n]+`|\*\*[\s\S]*?\*\*|\*[^*\n]+\*|__[\s\S]*?__|_[^_\n]+_|~~[\s\S]*?~~|\[([^\]]+)\]\(([^)]+)\))/g;
@@ -55,11 +55,11 @@ function escapeMarkdownV2(text: string): string {
     }
     const token = match[0];
     if (token.startsWith("```")) {
-      // Pre block: escape nothing inside
-      parts.push(token);
+      // Pre block: keep the fences and language tag, escape backslashes and backticks inside
+      parts.push(token.slice(0, 3) + escapeCode(token.slice(3, -3)) + token.slice(-3));
     } else if (token.startsWith("`")) {
-      // Inline code: escape nothing inside
-      parts.push(token);
+      // Inline code: keep the delimiters, escape backslashes and backticks inside
+      parts.push(token[0] + escapeCode(token.slice(1, -1)) + token.slice(-1));
     } else if (token.startsWith("**")) {
       // Bold: escape inner text
       const inner = token.slice(2, -2);
@@ -95,6 +95,11 @@ function escapeMarkdownV2(text: string): string {
   }
 
   return parts.join("");
+}
+
+/** Inside code and pre entities MarkdownV2 requires escaping only backslashes and backticks. */
+function escapeCode(text: string): string {
+  return text.replace(/([`\\])/g, "\\$1");
 }
 
 function escapeRaw(text: string): string {
