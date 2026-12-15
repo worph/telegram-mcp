@@ -1,6 +1,6 @@
 import * as fs from "fs";
 import * as path from "path";
-import { Config, ConfigSchema } from "./types.js";
+import { Config, ConfigSchema, DEFAULT_PORT } from "./types.js";
 
 const CONFIG_PATH = process.env.CONFIG_PATH || path.join(process.cwd(), "config.json");
 
@@ -19,7 +19,7 @@ const DEFAULT_CONFIG: Config = {
   },
   target: {
     transport: "http",
-    url: "http://localhost:9634/mcp",
+    url: `http://localhost:${DEFAULT_PORT}/mcp`,
     tool: "echo",
     params: {
       message: "{{text}}",
@@ -29,7 +29,7 @@ const DEFAULT_CONFIG: Config = {
   },
   chatTargets: [],
   server: {
-    port: 9634,
+    port: DEFAULT_PORT,
   },
 };
 

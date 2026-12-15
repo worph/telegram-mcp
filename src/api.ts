@@ -1,6 +1,5 @@
 import * as dgram from "dgram";
 import express, { NextFunction, Request, Response, Router } from "express";
-import * as os from "os";
 import * as path from "path";
 import { fileURLToPath } from "url";
 
@@ -11,7 +10,7 @@ import { getMaskedConfig, loadConfig, restoreMaskedAuthTokens, saveConfig, valid
 import { MCPClientPool } from "./mcp-client.js";
 import { MCPServer } from "./mcp-server.js";
 import { PermissionService, WebPermissionService } from "./permission-service.js";
-import { Config, HandlePermissionParams, WebPermissionResolveBody } from "./types.js";
+import { Config, HandlePermissionParams, localBaseUrl, WebPermissionResolveBody } from "./types.js";
 
 // Beacon discovery: must match the responder in mcp-announce.cjs.
 export const BEACON_MULTICAST_GROUP = "239.255.99.1";
@@ -161,7 +160,7 @@ function createApiRouter(deps: ApiDependencies): Router {
   });
 
   router.get("/mcp-server-info", (req: Request, res: Response) => {
-    const baseUrl = (process.env.PUBLIC_URL || `http://${os.hostname()}:${process.env.PORT || 9634}`).replace(/\/$/, "");
+    const baseUrl = (process.env.PUBLIC_URL || localBaseUrl()).replace(/\/$/, "");
     res.json({
       httpUrl: `${baseUrl}/mcp`,
       tools: [

@@ -1,8 +1,7 @@
 import { Bot, Context, GrammyError, InlineKeyboard, webhookCallback } from "grammy";
 import crypto from "crypto";
-import * as os from "os";
 import { RequestHandler } from "express";
-import { BotStatus, ButtonGrid, Config, MessageContext } from "./types.js";
+import { BotStatus, ButtonGrid, Config, localBaseUrl, MessageContext } from "./types.js";
 import { createMessageContext, resolveTemplate } from "./template.js";
 import { MCPClientPool } from "./mcp-client.js";
 import { PermissionService } from "./permission-service.js";
@@ -552,7 +551,7 @@ export class TelegramBot {
       }
     }
 
-    const localUrl = `http://${os.hostname()}:${process.env.PORT || 9634}`;
+    const localUrl = localBaseUrl();
     const messageContext: MessageContext = createMessageContext(
       message.text,
       message.chat.id,
@@ -638,7 +637,7 @@ export class TelegramBot {
       date: Math.floor(Date.now() / 1000),
     });
 
-    const localUrl = `http://${os.hostname()}:${process.env.PORT || 9634}`;
+    const localUrl = localBaseUrl();
     const messageContext: MessageContext = createMessageContext(
       data,
       chatId,

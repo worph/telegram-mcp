@@ -1,11 +1,9 @@
-import * as os from "os";
 import { MAX_WAIT_SECONDS } from "./ask-service.js";
+import { localBaseUrl } from "./types.js";
 
 export function getMcpInfo(): string {
   const publicUrl = process.env.PUBLIC_URL;
-  const hostname = os.hostname();
-  const port = process.env.PORT || "9634";
-  const localUrl = `http://${hostname}:${port}`;
+  const localUrl = localBaseUrl();
 
   const endpointLines = [];
   if (publicUrl) {

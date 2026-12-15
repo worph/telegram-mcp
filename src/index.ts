@@ -5,6 +5,7 @@ import { loadConfig, isPlaceholderConfig } from "./config.js";
 import { MCPClientPool } from "./mcp-client.js";
 import { MCPServer } from "./mcp-server.js";
 import { PermissionService, WebPermissionService } from "./permission-service.js";
+import { DEFAULT_PORT } from "./types.js";
 import { loadHistory } from "./history.js";
 
 import { createRequire } from "module";
@@ -64,7 +65,7 @@ async function main(): Promise<void> {
     onRestart: restart,
   });
 
-  const port = parseInt(process.env.PORT || String(config.server?.port || 9634), 10);
+  const port = parseInt(process.env.PORT || String(config.server?.port || DEFAULT_PORT), 10);
   const server = app.listen(port, () => {
     console.log(`Web UI available at http://localhost:${port}`);
     console.log(`MCP Server available at http://localhost:${port}/mcp`);

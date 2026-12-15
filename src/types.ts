@@ -1,3 +1,4 @@
+import * as os from "os";
 import { z } from "zod";
 
 // Configuration schema
@@ -41,8 +42,16 @@ export const ChatTargetSchema = TargetConfigSchema.extend({
   allowedUsers: z.array(z.string()).optional(),
 });
 
+// Default Web UI / API / MCP port, used when neither PORT nor config.server.port is set.
+export const DEFAULT_PORT = 9634;
+
+// Base URL of this server as reachable from the local (Docker) network: PORT env first, then DEFAULT_PORT.
+export function localBaseUrl(): string {
+  return `http://${os.hostname()}:${process.env.PORT || DEFAULT_PORT}`;
+}
+
 export const ServerConfigSchema = z.object({
-  port: z.number().min(1).max(65535).default(9634),
+  port: z.number().min(1).max(65535).default(DEFAULT_PORT),
 });
 
 export const ConfigSchema = z.object({
@@ -50,7 +59,7 @@ export const ConfigSchema = z.object({
   target: TargetConfigSchema,
   // Optional per-chat target overrides. Matched before the catch-all `target`.
   chatTargets: z.array(ChatTargetSchema).default([]),
-  server: ServerConfigSchema.optional().default({ port: 9634 }),
+  server: ServerConfigSchema.optional().default({ port: DEFAULT_PORT }),
 });
 
 // Infer types from schemas
