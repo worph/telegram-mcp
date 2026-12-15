@@ -37,6 +37,13 @@ function requireMcpAuth(req: Request, res: Response, next: () => void): void {
   res.status(401).json({ jsonrpc: "2.0", error: { code: -32001, message: "Unauthorized" }, id: null });
 }
 
+type ToolArgs = Record<string, unknown> | undefined;
+type ToolResult = { content: { type: "text"; text: string }[] };
+
+function textResult(text: string): ToolResult {
+  return { content: [{ type: "text" as const, text }] };
+}
+
 export class MCPServer {
   private bot: TelegramBot;
 
@@ -322,177 +329,11 @@ export class MCPServer {
       const { name, arguments: args } = request.params;
 
       try {
-        switch (name) {
-          case "send_message": {
-            const params = args as unknown as SendMessageParams;
-            if (!params.text) {
-              throw new Error("Missing required parameter: text");
-            }
-            const chatId = this.resolveChatId(params.chatId);
-            const messageId = await this.bot.sendMessage(chatId, params.text, params.parseMode, params.buttons, params.disablePreview);
-            return {
-              content: [
-                {
-                  type: "text" as const,
-                  text: `Message sent to chat ${chatId} (messageId ${messageId})`,
-                },
-              ],
-            };
-          }
-
-          case "edit_message": {
-            const params = args as unknown as EditMessageParams;
-            if (params.messageId === undefined || params.messageId === null) {
-              throw new Error("Missing required parameter: messageId");
-            }
-            if (params.text === undefined && params.buttons === undefined) {
-              throw new Error("Provide at least one of: text, buttons");
-            }
-            const chatId = this.resolveChatId(params.chatId);
-            await this.bot.editMessage(chatId, params.messageId, {
-              text: params.text,
-              parseMode: params.parseMode,
-              buttons: params.buttons,
-              disablePreview: params.disablePreview,
-            });
-            return {
-              content: [
-                {
-                  type: "text" as const,
-                  text: `Message ${params.messageId} in chat ${chatId} edited`,
-                },
-              ],
-            };
-          }
-
-          case "send_photo": {
-            const params = args as unknown as SendPhotoParams;
-            if (!params.url) {
-              throw new Error("Missing required parameter: url");
-            }
-            const chatId = this.resolveChatId(params.chatId);
-            await this.bot.sendPhoto(chatId, params.url, params.caption);
-            return {
-              content: [
-                {
-                  type: "text" as const,
-                  text: `Photo sent to chat ${chatId}`,
-                },
-              ],
-            };
-          }
-
-          case "ask": {
-            const params = args as unknown as AskParams;
-            if (!params.question) {
-              throw new Error("Missing required parameter: question");
-            }
-            const chatId = this.resolveChatId(params.chatId);
-            const record = createQuestion(chatId, params.question, params.timeoutSeconds);
-            let messageId: number;
-            try {
-              messageId = await this.bot.sendQuestion(chatId, params.question);
-            } catch (err) {
-              cancelQuestion(record.questionId);
-              throw err;
-            }
-            setQuestionMessageId(record.questionId, messageId);
-            const result =
-              params.waitSeconds && params.waitSeconds > 0
-                ? await waitForAnswer(record.questionId, params.waitSeconds)
-                : getQuestion(record.questionId);
-            return {
-              content: [
-                {
-                  type: "text" as const,
-                  text: this.askResultText(result ?? record),
-                },
-              ],
-            };
-          }
-
-          case "get_answer": {
-            const params = args as unknown as GetAnswerParams;
-            let questionId = params.questionId;
-            if (!questionId) {
-              const latest = getLatestQuestion(params.chatId);
-              if (!latest) {
-                throw new Error(
-                  params.chatId ? `No questions found for chat ${params.chatId}` : "No questions found"
-                );
-              }
-              questionId = latest.questionId;
-            }
-            const record = await waitForAnswer(questionId, params.waitSeconds ?? 0);
-            if (!record) {
-              throw new Error(
-                `Unknown questionId: ${questionId} (questions are purged about an hour after they expire)`
-              );
-            }
-            return {
-              content: [
-                {
-                  type: "text" as const,
-                  text: this.askResultText(record),
-                },
-              ],
-            };
-          }
-
-          case "echo": {
-            const { message } = args as { message: string };
-            if (!message) throw new Error("Missing required parameter: message");
-            return {
-              content: [{ type: "text" as const, text: message }],
-            };
-          }
-
-          case "mcp_info": {
-            const params = args as unknown as { chatId?: string };
-            const chatId = this.resolveChatId(params.chatId);
-            const info = getMcpInfo();
-            await this.bot.sendMessage(chatId, info, "Markdown");
-            return {
-              content: [
-                {
-                  type: "text" as const,
-                  text: `MCP info sent to chat ${chatId}`,
-                },
-              ],
-            };
-          }
-
-          case "get_chat_history": {
-            const params = args as unknown as { chatId?: string; limit?: number };
-            const chatId = this.resolveChatId(params.chatId);
-            const messages = getHistory(chatId, params.limit ?? 20);
-            if (messages.length === 0) {
-              return {
-                content: [
-                  { type: "text" as const, text: `No stored history for chat ${chatId}.` },
-                ],
-              };
-            }
-            const transcript = messages
-              .map((m) => {
-                const ts = new Date(m.date * 1000).toISOString().replace("T", " ").slice(0, 16);
-                const who = m.role === "assistant" ? "assistant" : m.name || "user";
-                return `[${ts}] ${who}: ${m.text}`;
-              })
-              .join("\n");
-            return {
-              content: [
-                {
-                  type: "text" as const,
-                  text: `Recent conversation for chat ${chatId} (${messages.length} message(s)):\n\n${transcript}`,
-                },
-              ],
-            };
-          }
-
-          default:
-            throw new Error(`Unknown tool: ${name}`);
+        const handler = this.toolHandlers.get(name);
+        if (!handler) {
+          throw new Error(`Unknown tool: ${name}`);
         }
+        return await handler(args);
       } catch (error) {
         const errorMessage = error instanceof Error ? error.message : String(error);
         return {
@@ -506,6 +347,129 @@ export class MCPServer {
         };
       }
     });
+  }
+
+  private readonly toolHandlers = new Map<string, (args: ToolArgs) => Promise<ToolResult>>([
+    ["send_message", (args) => this.handleSendMessage(args)],
+    ["edit_message", (args) => this.handleEditMessage(args)],
+    ["send_photo", (args) => this.handleSendPhoto(args)],
+    ["ask", (args) => this.handleAsk(args)],
+    ["get_answer", (args) => this.handleGetAnswer(args)],
+    ["echo", (args) => this.handleEcho(args)],
+    ["mcp_info", (args) => this.handleMcpInfo(args)],
+    ["get_chat_history", (args) => this.handleGetChatHistory(args)],
+  ]);
+
+  private async handleSendMessage(args: ToolArgs): Promise<ToolResult> {
+    const params = args as unknown as SendMessageParams;
+    if (!params.text) {
+      throw new Error("Missing required parameter: text");
+    }
+    const chatId = this.resolveChatId(params.chatId);
+    const messageId = await this.bot.sendMessage(chatId, params.text, params.parseMode, params.buttons, params.disablePreview);
+    return textResult(`Message sent to chat ${chatId} (messageId ${messageId})`);
+  }
+
+  private async handleEditMessage(args: ToolArgs): Promise<ToolResult> {
+    const params = args as unknown as EditMessageParams;
+    if (params.messageId === undefined || params.messageId === null) {
+      throw new Error("Missing required parameter: messageId");
+    }
+    if (params.text === undefined && params.buttons === undefined) {
+      throw new Error("Provide at least one of: text, buttons");
+    }
+    const chatId = this.resolveChatId(params.chatId);
+    await this.bot.editMessage(chatId, params.messageId, {
+      text: params.text,
+      parseMode: params.parseMode,
+      buttons: params.buttons,
+      disablePreview: params.disablePreview,
+    });
+    return textResult(`Message ${params.messageId} in chat ${chatId} edited`);
+  }
+
+  private async handleSendPhoto(args: ToolArgs): Promise<ToolResult> {
+    const params = args as unknown as SendPhotoParams;
+    if (!params.url) {
+      throw new Error("Missing required parameter: url");
+    }
+    const chatId = this.resolveChatId(params.chatId);
+    await this.bot.sendPhoto(chatId, params.url, params.caption);
+    return textResult(`Photo sent to chat ${chatId}`);
+  }
+
+  private async handleAsk(args: ToolArgs): Promise<ToolResult> {
+    const params = args as unknown as AskParams;
+    if (!params.question) {
+      throw new Error("Missing required parameter: question");
+    }
+    const chatId = this.resolveChatId(params.chatId);
+    const record = createQuestion(chatId, params.question, params.timeoutSeconds);
+    let messageId: number;
+    try {
+      messageId = await this.bot.sendQuestion(chatId, params.question);
+    } catch (err) {
+      cancelQuestion(record.questionId);
+      throw err;
+    }
+    setQuestionMessageId(record.questionId, messageId);
+    const result =
+      params.waitSeconds && params.waitSeconds > 0
+        ? await waitForAnswer(record.questionId, params.waitSeconds)
+        : getQuestion(record.questionId);
+    return textResult(this.askResultText(result ?? record));
+  }
+
+  private async handleGetAnswer(args: ToolArgs): Promise<ToolResult> {
+    const params = args as unknown as GetAnswerParams;
+    let questionId = params.questionId;
+    if (!questionId) {
+      const latest = getLatestQuestion(params.chatId);
+      if (!latest) {
+        throw new Error(
+          params.chatId ? `No questions found for chat ${params.chatId}` : "No questions found"
+        );
+      }
+      questionId = latest.questionId;
+    }
+    const record = await waitForAnswer(questionId, params.waitSeconds ?? 0);
+    if (!record) {
+      throw new Error(
+        `Unknown questionId: ${questionId} (questions are purged about an hour after they expire)`
+      );
+    }
+    return textResult(this.askResultText(record));
+  }
+
+  private async handleEcho(args: ToolArgs): Promise<ToolResult> {
+    const { message } = args as { message: string };
+    if (!message) throw new Error("Missing required parameter: message");
+    return textResult(message);
+  }
+
+  private async handleMcpInfo(args: ToolArgs): Promise<ToolResult> {
+    const params = args as unknown as { chatId?: string };
+    const chatId = this.resolveChatId(params.chatId);
+    const info = getMcpInfo();
+    await this.bot.sendMessage(chatId, info, "Markdown");
+    return textResult(`MCP info sent to chat ${chatId}`);
+  }
+
+  private async handleGetChatHistory(args: ToolArgs): Promise<ToolResult> {
+    const params = args as unknown as { chatId?: string; limit?: number };
+    const chatId = this.resolveChatId(params.chatId);
+    const messages = getHistory(chatId, params.limit ?? 20);
+    if (messages.length === 0) {
+      return textResult(`No stored history for chat ${chatId}.`);
+    }
+    const transcript = messages
+      .map((m) => {
+        const ts = new Date(m.date * 1000).toISOString().replace("T", " ").slice(0, 16);
+        const who = m.role === "assistant" ? "assistant" : m.name || "user";
+        return `[${ts}] ${who}: ${m.text}`;
+      })
+      .join("\n");
+    return textResult(`Recent conversation for chat ${chatId} (${messages.length} message(s)):\n\n${transcript}`);
   }
 
   createRouter(): Router {
