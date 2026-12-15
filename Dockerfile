@@ -1,5 +1,5 @@
 # Build stage
-FROM node:20-alpine AS builder
+FROM node:26-alpine AS builder
 
 # Install pnpm via corepack
 ENV PNPM_HOME="/pnpm"
@@ -24,7 +24,7 @@ COPY src/ ./src/
 RUN pnpm run build
 
 # Production stage
-FROM node:20-alpine
+FROM node:26-alpine
 
 # Install pnpm via corepack
 ENV PNPM_HOME="/pnpm"
