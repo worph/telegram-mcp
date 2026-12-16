@@ -56,8 +56,8 @@ export function loadConfig(): Config {
 
   const result = ConfigSchema.safeParse(parsed);
   if (!result.success) {
-    const errors = result.error.errors.map(
-      (e: { path: (string | number)[]; message: string }) => `  - ${e.path.join(".")}: ${e.message}`
+    const errors = result.error.issues.map(
+      (e) => `  - ${e.path.join(".")}: ${e.message}`
     ).join("\n");
     throw new Error(`Invalid config:\n${errors}`);
   }
@@ -68,8 +68,8 @@ export function loadConfig(): Config {
 export function saveConfig(config: Config): void {
   const result = ConfigSchema.safeParse(config);
   if (!result.success) {
-    const errors = result.error.errors.map(
-      (e: { path: (string | number)[]; message: string }) => `  - ${e.path.join(".")}: ${e.message}`
+    const errors = result.error.issues.map(
+      (e) => `  - ${e.path.join(".")}: ${e.message}`
     ).join("\n");
     throw new Error(`Invalid config:\n${errors}`);
   }
@@ -83,8 +83,8 @@ export function validateConfig(config: unknown): { valid: boolean; errors?: stri
     return { valid: true };
   }
 
-  const errors = result.error.errors.map(
-    (e: { path: (string | number)[]; message: string }) => `${e.path.join(".")}: ${e.message}`
+  const errors = result.error.issues.map(
+    (e) => `${e.path.join(".")}: ${e.message}`
   );
   return { valid: false, errors };
 }

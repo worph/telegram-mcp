@@ -20,7 +20,7 @@ export const TargetConfigSchema = z.object({
   transport: z.literal("http"),
   url: z.string().url(),
   tool: z.string().min(1),
-  params: z.record(z.any()),
+  params: z.record(z.string(), z.any()),
   authToken: z.string().optional(),
   // Optional prompt template. When set, params can reference it via {{template}};
   // it is resolved (its own {{vars}} expanded) before being substituted in.
