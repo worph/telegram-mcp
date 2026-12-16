@@ -20,11 +20,29 @@ export interface StoredMessage {
 
 const HISTORY_PATH =
   process.env.HISTORY_PATH || path.join(process.cwd(), "data", "history.json");
-const MAX_PER_CHAT = parseInt(process.env.HISTORY_MAX || "50", 10);
+const DEFAULT_MAX_PER_CHAT = 50;
+const parsedMaxPerChat = parseInt(process.env.HISTORY_MAX || String(DEFAULT_MAX_PER_CHAT), 10);
+// An unparsable HISTORY_MAX would be NaN and silently disable the per-chat cap;
+// fall back to the default instead. 0 or negative values keep their meaning.
+const MAX_PER_CHAT = Number.isNaN(parsedMaxPerChat) ? DEFAULT_MAX_PER_CHAT : parsedMaxPerChat;
+// Cap on the number of chats kept; the least recently written chat is evicted.
+const MAX_CHATS = 1000;
 const SAVE_DEBOUNCE_MS = 2000;
 
+// Map insertion order doubles as LRU order: recordMessage re-inserts the chat
+// it writes to, so the first key is always the least recently written chat.
 const store = new Map<string, StoredMessage[]>();
 let saveTimer: NodeJS.Timeout | null = null;
+let saving = false;
+let saveAgain = false;
+
+function evictExcessChats(): void {
+  while (store.size > MAX_CHATS) {
+    const oldest = store.keys().next().value;
+    if (oldest === undefined) break;
+    store.delete(oldest);
+  }
+}
 
 export function loadHistory(): void {
   try {
@@ -35,9 +53,37 @@ export function loadHistory(): void {
     for (const [chatId, msgs] of Object.entries(data)) {
       if (Array.isArray(msgs)) store.set(chatId, msgs.slice(-MAX_PER_CHAT));
     }
+    evictExcessChats();
     console.log(`Loaded chat history for ${store.size} chat(s) from ${HISTORY_PATH}`);
   } catch (err) {
     console.warn("Failed to load chat history:", err instanceof Error ? err.message : err);
+  }
+}
+
+async function persist(): Promise<void> {
+  if (saving) {
+    // A write is in flight; write again once it finishes so the latest state lands.
+    saveAgain = true;
+    return;
+  }
+  saving = true;
+  try {
+    const dir = path.dirname(HISTORY_PATH);
+    await fs.promises.mkdir(dir, { recursive: true });
+    const obj: Record<string, StoredMessage[]> = {};
+    for (const [chatId, msgs] of store.entries()) obj[chatId] = msgs;
+    // Write to a temp file and rename so a crash mid-write cannot truncate history.json.
+    const tmpPath = `${HISTORY_PATH}.tmp`;
+    await fs.promises.writeFile(tmpPath, JSON.stringify(obj), "utf-8");
+    await fs.promises.rename(tmpPath, HISTORY_PATH);
+  } catch (err) {
+    console.warn("Failed to persist chat history:", err instanceof Error ? err.message : err);
+  } finally {
+    saving = false;
+    if (saveAgain) {
+      saveAgain = false;
+      scheduleSave();
+    }
   }
 }
 
@@ -45,15 +91,7 @@ function scheduleSave(): void {
   if (saveTimer) return;
   saveTimer = setTimeout(() => {
     saveTimer = null;
-    try {
-      const dir = path.dirname(HISTORY_PATH);
-      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-      const obj: Record<string, StoredMessage[]> = {};
-      for (const [chatId, msgs] of store.entries()) obj[chatId] = msgs;
-      fs.writeFileSync(HISTORY_PATH, JSON.stringify(obj), "utf-8");
-    } catch (err) {
-      console.warn("Failed to persist chat history:", err instanceof Error ? err.message : err);
-    }
+    void persist();
   }, SAVE_DEBOUNCE_MS);
   saveTimer.unref?.();
 }
@@ -63,7 +101,10 @@ export function recordMessage(chatId: string, msg: StoredMessage): void {
   const list = store.get(chatId) ?? [];
   list.push(msg);
   if (list.length > MAX_PER_CHAT) list.splice(0, list.length - MAX_PER_CHAT);
+  // Re-insert so this chat becomes the most recently written one.
+  store.delete(chatId);
   store.set(chatId, list);
+  evictExcessChats();
   scheduleSave();
 }
 
