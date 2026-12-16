@@ -594,24 +594,28 @@ function chipsHtml(items, removeFn, key) {
   ).join('');
 }
 
-// The shared card body. key === 'default' for the catch-all, else a chat index.
-function renderTargetBody(m, key) {
-  const isDefault = key === 'default';
-  const toolName = m.tool || 'echo';
-  const urlDisplay = m.url || '(not set)';
-  const accessHint = m.accessMode === 'public'
-    ? (isDefault
-        ? 'Anyone who can message the bot can trigger this target.'
-        : 'Anyone who can message the bot in these chats can trigger this target.')
-    : (isDefault
-        ? 'Only the users below can use the bot (direct or group chats). Others get a reply with their user ID.'
-        : 'Only the users below can use the bot in these chats. Others are ignored.');
+// The selected Beacon server's tools, when it lists any.
+function renderBeaconTools(m, key, sel) {
+  const server = m._beacon && m._beacon[sel];
+  if (!server || !(server.tools || []).length) return '';
+  return `
+          <div style="margin-top: 12px;">
+            <div style="font-weight: 600; font-size: 13px; margin-bottom: 8px;">Tools</div>
+            ${server.tools.map((t, ti) => `
+              <div class="beacon-tool" onclick="tgtPickBeaconTool('${key}', ${sel}, ${ti})">
+                <div class="beacon-tool-name">${escapeHtml(t.name)}</div>
+                <div class="beacon-desc">${escapeHtml(t.description || '')}</div>
+              </div>`).join('')}
+          </div>`;
+}
 
-  // Beacon discovery panel (shown when the Beacon preset is selected) — same
-  // layout as the original: a "Discovered Servers" box with Scan Network, a
-  // selectable server list and the selected server's tools.
+// Beacon discovery panel (shown when the Beacon preset is selected) — same
+// layout as the original: a "Discovered Servers" box with Scan Network, a
+// selectable server list and the selected server's tools.
+function renderBeaconPanel(m, key) {
+  if (m._preset !== 'beacon') return '';
   const sel = m._beaconServerIdx || 0;
-  const beaconPanel = m._preset === 'beacon' ? `
+  return `
     <div style="margin-bottom: 16px;">
       <div style="background: #f8f9fa; border-radius: 8px; padding: 16px;">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
@@ -627,34 +631,22 @@ function renderTargetBody(m, key) {
             <div class="beacon-desc">${escapeHtml(s.description || '')}</div>
             <div class="beacon-url">${escapeHtml(s.url)}</div>
           </div>`).join('')}
-        ${(m._beacon && m._beacon[sel] && (m._beacon[sel].tools || []).length) ? `
-          <div style="margin-top: 12px;">
-            <div style="font-weight: 600; font-size: 13px; margin-bottom: 8px;">Tools</div>
-            ${m._beacon[sel].tools.map((t, ti) => `
-              <div class="beacon-tool" onclick="tgtPickBeaconTool('${key}', ${sel}, ${ti})">
-                <div class="beacon-tool-name">${escapeHtml(t.name)}</div>
-                <div class="beacon-desc">${escapeHtml(t.description || '')}</div>
-              </div>`).join('')}
-          </div>` : ''}
+        ${renderBeaconTools(m, key, sel)}
       </div>
-    </div>` : '';
+    </div>`;
+}
 
-  return `
-    ${isDefault ? '' : `
-    <div class="access-control">
-      <div class="access-header"><span class="access-title">Chat IDs</span></div>
-      <p class="access-hint">Telegram chat IDs this card serves. Group IDs can be negative.</p>
-      <div class="allowed-users">
-        <div class="user-chips">${chipsHtml(m.chatIds, 'tgtRemoveChatId', key)}</div>
-        <div class="chip-add">
-          <input type="text" placeholder="chat ID, e.g. 123456789"
-                 onkeydown="if(event.key==='Enter'){event.preventDefault();tgtAddChatId('${key}', this);}">
-          <button type="button" class="btn-secondary" onclick="tgtAddChatId('${key}', this.previousElementSibling)">+</button>
-        </div>
-      </div>
-    </div>`}
+// Access section: the Public/Private toggle and, when private, the allowed-users chips.
+function renderAccessControl(m, key, isDefault) {
+  const accessHint = m.accessMode === 'public'
+    ? (isDefault
+        ? 'Anyone who can message the bot can trigger this target.'
+        : 'Anyone who can message the bot in these chats can trigger this target.')
+    : (isDefault
+        ? 'Only the users below can use the bot (direct or group chats). Others get a reply with their user ID.'
+        : 'Only the users below can use the bot in these chats. Others are ignored.');
 
-    <div class="access-control">
+  return `<div class="access-control">
       <div class="access-header">
         <span class="access-title">Access</span>
         <div class="access-toggle">
@@ -672,26 +664,12 @@ function renderTargetBody(m, key) {
           <button type="button" class="btn-secondary" onclick="tgtAddUser('${key}', this.previousElementSibling)">+</button>
         </div>
       </div>` : ''}
-    </div>
+    </div>`;
+}
 
-    <div class="flow-diagram">
-      <div class="flow-step"><div class="flow-icon">💬</div><div class="flow-label">Message</div></div>
-      <div class="flow-arrow">→</div>
-      <div class="flow-step"><div class="flow-icon">⚡</div><div class="flow-label">${escapeHtml(toolName)}</div></div>
-      <div class="flow-arrow">→</div>
-      <div class="flow-step"><div class="flow-icon">📤</div><div class="flow-label">Reply</div></div>
-    </div>
-
-    <div class="mcp-info">
-      <div class="mcp-info-row"><span class="mcp-info-label">Tool</span><span class="mcp-info-value">${escapeHtml(toolName)}</span></div>
-      <div class="mcp-info-row"><span class="mcp-info-label">Endpoint</span><span class="mcp-info-value mcp-info-url">${escapeHtml(urlDisplay)}</span></div>
-    </div>
-
-    <button class="btn-edit" onclick="tgtToggleEdit('${key}', this)">
-      <span>${m._editOpen ? 'Hide Configuration' : 'Edit Configuration'}</span>
-    </button>
-
-    <div class="tgt-edit-form ${m._editOpen ? '' : 'hidden'}">
+// The collapsible edit form: preset, Beacon panel, connection fields and actions.
+function renderTargetEditForm(m, key, isDefault) {
+  return `<div class="tgt-edit-form ${m._editOpen ? '' : 'hidden'}">
       <div class="edit-form-content">
         <label>Preset</label>
         <select onchange="tgtApplyPreset('${key}', this.value)">
@@ -701,7 +679,7 @@ function renderTargetBody(m, key) {
         </select>
         <p class="hint">Select a preset to auto-fill the fields below, or choose Custom</p>
 
-        ${beaconPanel}
+        ${renderBeaconPanel(m, key)}
 
         <label>Transport</label>
         <select disabled><option value="http">HTTP (Streamable)</option></select>
@@ -732,7 +710,50 @@ function renderTargetBody(m, key) {
           ${isDefault ? '' : `<button class="btn-danger" onclick="removeTarget('${key}')" style="margin-left:auto;">Remove this target</button>`}
         </div>
       </div>
+    </div>`;
+}
+
+// The shared card body. key === 'default' for the catch-all, else a chat index.
+function renderTargetBody(m, key) {
+  const isDefault = key === 'default';
+  const toolName = m.tool || 'echo';
+  const urlDisplay = m.url || '(not set)';
+
+  return `
+    ${isDefault ? '' : `
+    <div class="access-control">
+      <div class="access-header"><span class="access-title">Chat IDs</span></div>
+      <p class="access-hint">Telegram chat IDs this card serves. Group IDs can be negative.</p>
+      <div class="allowed-users">
+        <div class="user-chips">${chipsHtml(m.chatIds, 'tgtRemoveChatId', key)}</div>
+        <div class="chip-add">
+          <input type="text" placeholder="chat ID, e.g. 123456789"
+                 onkeydown="if(event.key==='Enter'){event.preventDefault();tgtAddChatId('${key}', this);}">
+          <button type="button" class="btn-secondary" onclick="tgtAddChatId('${key}', this.previousElementSibling)">+</button>
+        </div>
+      </div>
+    </div>`}
+
+    ${renderAccessControl(m, key, isDefault)}
+
+    <div class="flow-diagram">
+      <div class="flow-step"><div class="flow-icon">💬</div><div class="flow-label">Message</div></div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step"><div class="flow-icon">⚡</div><div class="flow-label">${escapeHtml(toolName)}</div></div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step"><div class="flow-icon">📤</div><div class="flow-label">Reply</div></div>
     </div>
+
+    <div class="mcp-info">
+      <div class="mcp-info-row"><span class="mcp-info-label">Tool</span><span class="mcp-info-value">${escapeHtml(toolName)}</span></div>
+      <div class="mcp-info-row"><span class="mcp-info-label">Endpoint</span><span class="mcp-info-value mcp-info-url">${escapeHtml(urlDisplay)}</span></div>
+    </div>
+
+    <button class="btn-edit" onclick="tgtToggleEdit('${key}', this)">
+      <span>${m._editOpen ? 'Hide Configuration' : 'Edit Configuration'}</span>
+    </button>
+
+    ${renderTargetEditForm(m, key, isDefault)}
   `;
 }
 
