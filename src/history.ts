@@ -31,6 +31,8 @@ const SAVE_DEBOUNCE_MS = 2000;
 
 // Map insertion order doubles as LRU order: recordMessage re-inserts the chat
 // it writes to, so the first key is always the least recently written chat.
+// The store is persisted as an array of [chatId, messages] pairs so this order
+// survives a restart (a plain object would list integer-like keys first).
 const store = new Map<string, StoredMessage[]>();
 let saveTimer: NodeJS.Timeout | null = null;
 let saving = false;
@@ -44,14 +46,35 @@ function evictExcessChats(): void {
   }
 }
 
+function lastDate(msgs: StoredMessage[]): number {
+  const last = msgs[msgs.length - 1];
+  return last && typeof last.date === "number" ? last.date : 0;
+}
+
 export function loadHistory(): void {
   try {
     if (!fs.existsSync(HISTORY_PATH)) return;
     const raw = fs.readFileSync(HISTORY_PATH, "utf-8");
-    const data = JSON.parse(raw) as Record<string, StoredMessage[]>;
+    const data = JSON.parse(raw) as unknown;
+    let entries: [string, unknown][];
+    if (Array.isArray(data)) {
+      // Current format: [chatId, messages] pairs, least recently written first.
+      entries = data.filter(
+        (e): e is [string, unknown] => Array.isArray(e) && typeof e[0] === "string"
+      );
+    } else if (data && typeof data === "object") {
+      // Legacy object format: key order is not activity order, so order chats
+      // by their last message date (oldest first).
+      entries = Object.entries(data as Record<string, unknown>).sort(
+        ([, a], [, b]) =>
+          (Array.isArray(a) ? lastDate(a) : 0) - (Array.isArray(b) ? lastDate(b) : 0)
+      );
+    } else {
+      entries = [];
+    }
     store.clear();
-    for (const [chatId, msgs] of Object.entries(data)) {
-      if (Array.isArray(msgs)) store.set(chatId, msgs.slice(-MAX_PER_CHAT));
+    for (const [chatId, msgs] of entries) {
+      if (Array.isArray(msgs)) store.set(chatId, (msgs as StoredMessage[]).slice(-MAX_PER_CHAT));
     }
     evictExcessChats();
     console.log(`Loaded chat history for ${store.size} chat(s) from ${HISTORY_PATH}`);
@@ -70,11 +93,11 @@ async function persist(): Promise<void> {
   try {
     const dir = path.dirname(HISTORY_PATH);
     await fs.promises.mkdir(dir, { recursive: true });
-    const obj: Record<string, StoredMessage[]> = {};
-    for (const [chatId, msgs] of store.entries()) obj[chatId] = msgs;
+    // Array of pairs keeps Map (LRU) order across restarts.
+    const payload = JSON.stringify([...store.entries()]);
     // Write to a temp file and rename so a crash mid-write cannot truncate history.json.
     const tmpPath = `${HISTORY_PATH}.tmp`;
-    await fs.promises.writeFile(tmpPath, JSON.stringify(obj), "utf-8");
+    await fs.promises.writeFile(tmpPath, payload, "utf-8");
     await fs.promises.rename(tmpPath, HISTORY_PATH);
   } catch (err) {
     console.warn("Failed to persist chat history:", err instanceof Error ? err.message : err);
