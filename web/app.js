@@ -939,14 +939,20 @@ function tgtPickBeaconTool(key, si, ti) {
   rerenderTarget(key);
 }
 
-// Serialize one model into a target config object (throws on validation error).
-function buildTargetFromModel(m, includeChatMeta) {
+// Parse the Parameters textarea into a plain object (throws on invalid input).
+function parseParamsText(text) {
   let params;
-  try { params = JSON.parse(m.paramsText || '{}'); }
+  try { params = JSON.parse(text || '{}'); }
   catch (e) { throw new Error('invalid JSON in Parameters'); }
   if (typeof params !== 'object' || Array.isArray(params) || params === null) {
     throw new Error('Parameters must be a JSON object');
   }
+  return params;
+}
+
+// Serialize one model into a target config object (throws on validation error).
+function buildTargetFromModel(m) {
+  const params = parseParamsText(m.paramsText);
   if (!(m.url || '').trim()) throw new Error('MCP Server URL is required');
   if (!(m.tool || '').trim()) throw new Error('Tool name is required');
   const t = { transport: 'http', url: m.url.trim(), tool: m.tool.trim(), params };
@@ -954,12 +960,15 @@ function buildTargetFromModel(m, includeChatMeta) {
   if (m.promptTemplate && m.promptTemplate.trim() && JSON.stringify(params).includes('{{template}}')) {
     t.promptTemplate = m.promptTemplate;
   }
-  if (includeChatMeta) {
-    if (!m.chatIds.length) throw new Error('add at least one chat ID');
-    t.chatIds = m.chatIds;
-    t.accessMode = m.accessMode || 'private';
-    t.allowedUsers = m.allowedUsers || [];
-  }
+  return t;
+}
+
+// Add a per-chat card's routing and access fields to its target (throws on validation error).
+function addChatMeta(t, m) {
+  if (!m.chatIds.length) throw new Error('add at least one chat ID');
+  t.chatIds = m.chatIds;
+  t.accessMode = m.accessMode || 'private';
+  t.allowedUsers = m.allowedUsers || [];
   return t;
 }
 
@@ -968,10 +977,10 @@ function buildTargetFromModel(m, includeChatMeta) {
 async function saveAll() {
   let telegram, target, chatTargets;
   try {
-    target = buildTargetFromModel(defaultModel, false);
+    target = buildTargetFromModel(defaultModel);
     telegram = { ...currentConfig.telegram, accessMode: defaultModel.accessMode, allowedUsers: defaultModel.allowedUsers };
     chatTargets = chatTargetsState.map((m, i) => {
-      try { return buildTargetFromModel(m, true); }
+      try { return addChatMeta(buildTargetFromModel(m), m); }
       catch (e) { throw new Error(`Per-chat target #${i + 1}: ${e.message}`); }
     });
   } catch (e) {
