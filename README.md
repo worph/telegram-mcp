@@ -156,7 +156,7 @@ Configure how Telegram message data maps to MCP tool parameters:
 | `{{callbackMessageId}}` | ID of the message the button was attached to — pass it to `edit_message` (button taps only) |
 | `{{callbackMessageText}}` | Text of that message — carry larger context here, since `callbackData` is capped at 64 bytes (button taps only) |
 
-Taps on inline buttons sent with `send_message` are forwarded to the target the same way as text messages; the `callback*` variables are empty for normal messages.
+Taps on inline buttons sent with `send_message` are forwarded to the target the same way as text messages; the `callback*` variables are not set for normal messages (an unresolved `{{variable}}` is left as-is in the params).
 
 Example mapping:
 ```json
