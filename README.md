@@ -139,7 +139,7 @@ Configure how Telegram message data maps to MCP tool parameters:
 
 | Template Variable | Value |
 |-------------------|-------|
-| `{{text}}` | Message text content |
+| `{{text}}` | Message text content (the `callbackData` of the tapped button on a button tap) |
 | `{{chatId}}` | Telegram chat ID |
 | `{{userId}}` | Telegram user ID |
 | `{{username}}` | Sender's username |
@@ -151,6 +151,12 @@ Configure how Telegram message data maps to MCP tool parameters:
 | `{{languageCode}}` | Sender's language code |
 | `{{permissionCallbackUrl}}` | URL for permission callbacks |
 | `{{template}}` | Resolved `promptTemplate` (the message text if none is set) |
+| `{{callbackData}}` | The `callbackData` of the tapped button (button taps only) |
+| `{{callbackQueryId}}` | Telegram callback query ID (button taps only) |
+| `{{callbackMessageId}}` | ID of the message the button was attached to — pass it to `edit_message` (button taps only) |
+| `{{callbackMessageText}}` | Text of that message — carry larger context here, since `callbackData` is capped at 64 bytes (button taps only) |
+
+Taps on inline buttons sent with `send_message` are forwarded to the target the same way as text messages; the `callback*` variables are empty for normal messages.
 
 Example mapping:
 ```json
@@ -173,13 +179,35 @@ This server exposes the following MCP tools for LLMs to use:
 
 ### `send_message`
 
-Send a text message to a Telegram chat.
+Send a text message to a Telegram chat. Returns the `messageId` of the sent message.
 
 ```typescript
 {
   chatId?: string;     // Target chat ID (optional — defaults to the configured or last active chat)
   text: string;        // Message content (supports Markdown)
   parseMode?: string;  // "Markdown" or "HTML"
+  buttons?: {          // Optional inline keyboard: an array of button rows
+    text: string;          // Button label
+    callbackData?: string; // Payload forwarded to the target on tap as {{callbackData}} (<=64 bytes)
+    url?: string;          // Open this URL instead of sending a callback
+    lockOnTap?: boolean;   // One-shot button (callbackData only): the first tap locks the message before forwarding
+  }[][];
+  disablePreview?: boolean; // Suppress the Telegram link-preview card
+}
+```
+
+### `edit_message`
+
+Edit a message previously sent by the bot — change its text and/or its inline buttons (e.g. to lock an approval message after a decision).
+
+```typescript
+{
+  chatId?: string;     // Chat containing the message (optional — defaults to the configured or last active chat)
+  messageId: number;   // messageId returned by send_message (or {{callbackMessageId}})
+  text?: string;       // New text (omit to only update the buttons)
+  parseMode?: string;  // "Markdown" or "HTML"
+  buttons?: ...;       // New inline keyboard, same shape as send_message.buttons (omit to remove all buttons)
+  disablePreview?: boolean; // Suppress the Telegram link-preview card
 }
 ```
 
@@ -254,6 +282,17 @@ Send MCP server connection info to a Telegram chat.
 }
 ```
 
+### `get_chat_history`
+
+Retrieve recent messages (user messages and bot replies) from a Telegram chat, most recent last. Only messages seen since the bot started storing history are available.
+
+```typescript
+{
+  chatId?: string;   // Target chat ID (optional — defaults to the configured or last active chat)
+  limit?: number;    // Maximum number of recent messages to return (default 20)
+}
+```
+
 ## Project Structure
 
 ```
@@ -267,6 +306,7 @@ telegram-mcp/
 │   ├── ask-service.ts         # Pending-question registry for ask/get_answer
 │   ├── history.ts             # Rolling per-chat message history store
 │   ├── api.ts                 # Express app with REST API for Web UI
+│   ├── auth.ts                # Bearer-token helpers for AUTH_PASSWORD / MCP_AUTH_TOKEN
 │   ├── config.ts              # Configuration management
 │   ├── permission-service.ts  # Telegram & Web permission flows
 │   ├── template.ts            # {{variable}} template resolution
@@ -274,6 +314,8 @@ telegram-mcp/
 ├── web/
 │   ├── index.html             # Configuration UI
 │   └── app.js                 # UI logic
+├── test/                      # node --test suites run by pnpm test
+├── mcp-announce.cjs           # UDP discovery responder (DISCOVERY_PORT)
 ├── config.json                # Runtime configuration (gitignored)
 ├── config.example.json        # Example configuration
 ├── Dockerfile
