@@ -19,7 +19,7 @@ docker compose up --build -d  # Rebuild and restart
 docker compose down           # Stop
 ```
 
-Tests: `pnpm test` (builds, then runs `node --test test/` against `dist/`). No linting is configured.
+Tests: `pnpm test` (builds, then runs `node --test 'test/**/*.test.mjs'` against `dist/`). No linting is configured.
 
 ## Architecture
 
