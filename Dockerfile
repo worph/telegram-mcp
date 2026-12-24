@@ -53,8 +53,8 @@ COPY web/ ./web/
 # Copy example config (user should mount their own config.json)
 COPY config.example.json ./config.example.json
 
-# Create data directory for config (writable by container)
-RUN mkdir -p /app/data
+# Create data directory for config (writable by the unprivileged runtime user)
+RUN mkdir -p /app/data && chown 1000:1000 /app/data
 
 # Set default config path to writable data directory
 ENV CONFIG_PATH=/app/data/config.json
@@ -68,6 +68,10 @@ EXPOSE 9634
 # Health check
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
   CMD wget --no-verbose --tries=1 --spider http://localhost:9634/api/status || exit 1
+
+# Run as the unprivileged "node" user shipped with the image (UID/GID 1000).
+# A bind mount on /app/data must be writable by it: see the upgrade note in README.md.
+USER 1000:1000
 
 # Run the application
 CMD ["node", "dist/index.js"]

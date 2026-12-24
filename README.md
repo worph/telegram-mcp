@@ -60,6 +60,9 @@ docker network create mcp-network && docker network create mcp-net
 mkdir -p data
 cp config.example.json data/config.json
 
+# The container runs as UID/GID 1000 and must be able to write to data/
+sudo chown -R 1000:1000 data
+
 # Start with Docker Compose
 docker compose up -d
 
@@ -68,6 +71,18 @@ docker logs -f telegram-mcp
 ```
 
 The Web UI will be available at `http://localhost:9634`. If `data/config.json` is missing, the container creates a placeholder config there that you can fill in through the Web UI.
+
+#### Upgrading from an image that ran as root
+
+The container now runs as the unprivileged `node` user (UID/GID 1000) instead of root. Files in an existing `./data` bind mount may still belong to root, so change their owner once when upgrading:
+
+```bash
+docker compose down
+sudo chown -R 1000:1000 ./data
+docker compose up --build -d
+```
+
+Without this, saving the config in the Web UI and persisting the chat history can fail with `EACCES`, and the container cannot start if `data/config.json` is missing or unreadable to that user.
 
 ### Running without Docker
 
