@@ -587,10 +587,11 @@ function getModel(key) {
   return key === 'default' ? defaultModel : chatTargetsState[Number(key)];
 }
 
+// The value travels in data-value so it is never interpolated into the inline handler.
 function chipsHtml(items, removeFn, key) {
   return (items || []).map((v) =>
     `<span class="user-chip"><span>${escapeHtml(v)}</span>` +
-    `<button type="button" title="Remove" onclick="${removeFn}('${key}', '${escapeHtml(v)}')">×</button></span>`
+    `<button type="button" title="Remove" data-value="${escapeHtml(v)}" onclick="${removeFn}('${key}', this.dataset.value)">×</button></span>`
   ).join('');
 }
 
