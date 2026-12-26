@@ -118,21 +118,31 @@ export function getMaskedConfig(config: Config): Config {
   };
 }
 
+function isSameOrigin(a: string, b: string): boolean {
+  try {
+    return new URL(a).origin === new URL(b).origin;
+  } catch {
+    return false;
+  }
+}
+
 // Replace masked authToken references in an incoming config with the real
-// values from the current config (unresolvable references are dropped).
+// values from the current config. References that cannot be resolved are
+// dropped, and so are those on a target whose URL has a different origin than
+// the referenced one: restoring them would send the secret to another server.
 export function restoreMaskedAuthTokens(newConfig: Config, currentConfig: Config): void {
-  const resolve = (value: string): string | undefined => {
+  const resolve = (value: string, url: string): string | undefined => {
     const m = MASKED_AUTH_RE.exec(value);
     if (!m) return value;
-    if (m[1] === "target") return currentConfig.target?.authToken;
-    return currentConfig.chatTargets?.[Number(m[2])]?.authToken;
+    const source = m[1] === "target" ? currentConfig.target : currentConfig.chatTargets?.[Number(m[2])];
+    return source && isSameOrigin(url, source.url) ? source.authToken : undefined;
   };
-  const targets: Array<{ authToken?: string }> = [];
+  const targets: Array<{ url: string; authToken?: string }> = [];
   if (newConfig?.target) targets.push(newConfig.target);
   if (Array.isArray(newConfig?.chatTargets)) targets.push(...newConfig.chatTargets);
   for (const t of targets) {
     if (t && typeof t.authToken === "string") {
-      const real = resolve(t.authToken);
+      const real = resolve(t.authToken, t.url);
       if (real === undefined) delete t.authToken;
       else t.authToken = real;
     }

@@ -11,6 +11,9 @@ services:
       - NODE_ENV=production
       - DISCOVERY_PORT=9099
       - MCP_PORT=9634
+      # Read from .env (see .env.example); empty means unauthenticated
+      - AUTH_PASSWORD=${AUTH_PASSWORD:-}
+      - MCP_AUTH_TOKEN=${MCP_AUTH_TOKEN:-}
       # - PUBLIC_URL=https://your-domain.com  # Set to enable webhook mode automatically
     restart: unless-stopped
     networks:
