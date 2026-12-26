@@ -65,9 +65,9 @@ ENV PORT=9634
 # Expose port
 EXPOSE 9634
 
-# Health check
+# Health check (probes / because /api/* answers 401 when AUTH_PASSWORD is set)
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD wget --no-verbose --tries=1 --spider http://localhost:9634/api/status || exit 1
+  CMD wget --no-verbose --tries=1 --spider http://localhost:9634/ || exit 1
 
 # Run as the unprivileged "node" user shipped with the image (UID/GID 1000).
 # A bind mount on /app/data must be writable by it: see the upgrade note in README.md.
