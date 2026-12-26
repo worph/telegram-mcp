@@ -35,7 +35,7 @@ const SAVE_DEBOUNCE_MS = 2000;
 // survives a restart (a plain object would list integer-like keys first).
 const store = new Map<string, StoredMessage[]>();
 let saveTimer: NodeJS.Timeout | null = null;
-let saving = false;
+let saving: Promise<void> | null = null; // the write in flight, if any
 let saveAgain = false;
 
 function evictExcessChats(): void {
@@ -83,13 +83,7 @@ export function loadHistory(): void {
   }
 }
 
-async function persist(): Promise<void> {
-  if (saving) {
-    // A write is in flight; write again once it finishes so the latest state lands.
-    saveAgain = true;
-    return;
-  }
-  saving = true;
+async function writeStore(): Promise<void> {
   try {
     const dir = path.dirname(HISTORY_PATH);
     await fs.promises.mkdir(dir, { recursive: true });
@@ -101,13 +95,23 @@ async function persist(): Promise<void> {
     await fs.promises.rename(tmpPath, HISTORY_PATH);
   } catch (err) {
     console.warn("Failed to persist chat history:", err instanceof Error ? err.message : err);
-  } finally {
-    saving = false;
+  }
+}
+
+function persist(): Promise<void> {
+  if (saving) {
+    // A write is in flight; write again once it finishes so the latest state lands.
+    saveAgain = true;
+    return saving;
+  }
+  saving = writeStore().finally(() => {
+    saving = null;
     if (saveAgain) {
       saveAgain = false;
       scheduleSave();
     }
-  }
+  });
+  return saving;
 }
 
 function scheduleSave(): void {
@@ -117,6 +121,16 @@ function scheduleSave(): void {
     void persist();
   }, SAVE_DEBOUNCE_MS);
   saveTimer.unref?.();
+}
+
+/** Write any debounced changes now. Call before exiting the process. */
+export async function flushHistory(): Promise<void> {
+  while (saving) await saving;
+  // An armed timer is what marks unsaved changes; without one, disk is current.
+  if (!saveTimer) return;
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  await persist();
 }
 
 export function recordMessage(chatId: string, msg: StoredMessage): void {

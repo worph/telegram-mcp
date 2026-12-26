@@ -14,6 +14,8 @@ const DEFAULT_PERMISSION_TIMEOUT = 120; // seconds
 
 export class PermissionService {
   private pending: Map<string, PendingPermission> = new Map();
+  // queryIds whose prompt is still being sent, so not in `pending` yet
+  private sending: Set<string> = new Set();
   private allowedTools: Set<string> = new Set();
   private bot: TelegramBot | null = null;
 
@@ -42,7 +44,7 @@ export class PermissionService {
     }
 
     // Check if there's already a pending permission for this queryId
-    if (this.pending.has(req.queryId)) {
+    if (this.pending.has(req.queryId) || this.sending.has(req.queryId)) {
       throw new Error(`Permission request already pending for queryId: ${req.queryId}`);
     }
 
@@ -67,16 +69,24 @@ export class PermissionService {
       .row()
       .text(`Always Allow ${req.toolName}`, `perm:always:${req.queryId}`);
 
-    // Send message with keyboard
-    const message = await botInstance.api.sendMessage(
-      req.chatId,
-      messageText,
-      {
-        parse_mode: "Markdown",
-        reply_markup: keyboard,
-      }
-    );
+    // Send message with keyboard, holding the queryId until it is in `pending`
+    this.sending.add(req.queryId);
+    let messageId: number;
+    try {
+      const message = await botInstance.api.sendMessage(
+        req.chatId,
+        messageText,
+        {
+          parse_mode: "Markdown",
+          reply_markup: keyboard,
+        }
+      );
+      messageId = message.message_id;
+    } finally {
+      this.sending.delete(req.queryId);
+    }
 
+    // No await between releasing the queryId above and storing it below
     return new Promise<PermissionResponse>((resolve, reject) => {
       // Set up timeout
       const timeoutId = setTimeout(() => {
@@ -87,7 +97,7 @@ export class PermissionService {
       const pending: PendingPermission = {
         queryId: req.queryId,
         chatId: req.chatId,
-        messageId: message.message_id,
+        messageId,
         toolName: req.toolName,
         resolve,
         reject,
@@ -256,6 +266,10 @@ export class WebPermissionService {
     if (!this.sseClient) {
       console.log(`[permission:web] No SSE client connected — auto-denying: queryId=${req.queryId} tool=${req.toolName}`);
       return { queryId: req.queryId, decision: "deny", timedOut: true };
+    }
+    // Replacing the pending entry would leave one of the two requests unanswered
+    if (this.pending.has(req.queryId)) {
+      throw new Error(`Permission request already pending for queryId: ${req.queryId}`);
     }
     console.log(`[permission:web] Sending prompt to browser: queryId=${req.queryId} tool=${req.toolName} timeout=${req.timeout || WEB_PERMISSION_TIMEOUT}s inputBytes=${JSON.stringify(req.toolInput)?.length ?? 0}`);
 

@@ -159,7 +159,7 @@ export class TelegramBot {
   private mcpClient: MCPClientPool | null = null;
   private permissionService: PermissionService | null = null;
   private status: BotStatus = { running: false };
-  private isShuttingDown = false;
+  private stopping: Promise<void> | null = null;
   private currentMode: "polling" | "webhook" = "polling";
   private webhookMiddleware: RequestHandler | null = null;
   // Chat IDs that should start a new conversation on their next message
@@ -195,8 +195,6 @@ export class TelegramBot {
       await this.stop();
     }
 
-    this.isShuttingDown = false;
-
     // Recover chatId from pending updates before grammY consumes them
     if (!this.config.telegram.chatId) {
       try {
@@ -224,6 +222,19 @@ export class TelegramBot {
     }
 
     this.bot = new Bot(this.config.telegram.botToken);
+
+    // bot.catch() below only covers long polling. In webhook mode a handler
+    // error would reject inside grammY's webhookCallback, and one arriving after
+    // its timeout cannot be caught by the caller at all, so contain it here.
+    this.bot.use(async (_ctx, next) => {
+      try {
+        await next();
+      } catch (err) {
+        if (this.currentMode !== "webhook") throw err;
+        console.error("Bot error:", errorMessage(err));
+        this.status.error = String(err);
+      }
+    });
 
     // Access control: in private mode only allowed users may interact with the
     // bot (messages, commands, permission buttons), in solo or group chats.
@@ -426,7 +437,7 @@ export class TelegramBot {
         }
         const secretToken = crypto.randomUUID();
         await this.bot.api.setWebhook(webhookUrl, { secret_token: secretToken });
-        this.webhookMiddleware = webhookCallback(this.bot, "express", { secretToken });
+        this.webhookMiddleware = this.createWebhookMiddleware(this.bot, secretToken);
         console.log(`Bot webhook set to ${webhookUrl}`);
       } else {
         // Clear any stale webhook when switching to polling
@@ -451,23 +462,57 @@ export class TelegramBot {
     }
   }
 
-  async stop(): Promise<void> {
-    if (this.bot && !this.isShuttingDown) {
-      this.isShuttingDown = true;
-      console.log("Stopping bot...");
-      if (this.currentMode === "webhook") {
-        try {
-          await this.bot.api.deleteWebhook();
-        } catch (err) {
-          console.warn("Failed to delete webhook on stop:", errorMessage(err));
-        }
+  /**
+   * Express ignores the promise grammY's webhook handler returns, so its
+   * rejections (handling timeout, failed bot init) must be handled here.
+   */
+  private createWebhookMiddleware(bot: Bot, secretToken: string): RequestHandler {
+    const handleUpdate = webhookCallback(bot, "express", { secretToken });
+    return (req, res) => {
+      handleUpdate(req, res).catch((err: unknown) => {
+        console.error("Webhook error:", errorMessage(err));
+        if (res.headersSent) return;
+        // An update that timed out is still being handled, so acknowledge it to
+        // avoid a duplicate delivery. If init failed it never reached a handler:
+        // let Telegram redeliver it.
+        res.status(bot.isInited() ? 200 : 500).end();
+      });
+    };
+  }
+
+  /** Stop the bot. Concurrent callers share one in-flight stop. */
+  stop(): Promise<void> {
+    if (!this.stopping) {
+      this.stopping = this.doStop().finally(() => {
+        this.stopping = null;
+      });
+    }
+    return this.stopping;
+  }
+
+  private async doStop(): Promise<void> {
+    const bot = this.bot;
+    if (!bot) return;
+
+    console.log("Stopping bot...");
+    if (this.currentMode === "webhook") {
+      try {
+        await bot.api.deleteWebhook();
+      } catch (err) {
+        console.warn("Failed to delete webhook on stop:", errorMessage(err));
       }
-      await this.bot.stop();
+    }
+    try {
+      await bot.stop();
+    } catch (err) {
+      // Polling has already ended; only the final offset confirmation failed.
+      console.warn("Failed to confirm update offset on stop:", errorMessage(err));
+    } finally {
       this.bot = null;
       this.webhookMiddleware = null;
       this.status.running = false;
-      console.log("Bot stopped");
     }
+    console.log("Bot stopped");
   }
 
   getWebhookMiddleware(): RequestHandler | null {

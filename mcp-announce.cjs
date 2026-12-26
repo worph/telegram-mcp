@@ -57,7 +57,14 @@ function createDiscoveryResponder({ name, description, tools, port = 9099, liste
   });
 
   socket.bind(listenPort, '0.0.0.0', () => {
-    socket.addMembership('239.255.99.1');
+    // Throws synchronously (e.g. ENODEV) without a multicast-capable interface;
+    // discovery is optional, so that must not take the process down.
+    try {
+      socket.addMembership('239.255.99.1');
+    } catch (err) {
+      console.warn(`Multicast discovery unavailable for ${name}:`, err.message);
+      return;
+    }
     console.log(`Discovery responder listening on UDP :${listenPort} (multicast 239.255.99.1) for ${name}`);
   });
 

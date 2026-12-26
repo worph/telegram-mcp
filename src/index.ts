@@ -6,7 +6,7 @@ import { MCPClientPool } from "./mcp-client.js";
 import { MCPServer } from "./mcp-server.js";
 import { PermissionService, WebPermissionService } from "./permission-service.js";
 import { DEFAULT_PORT } from "./types.js";
-import { loadHistory } from "./history.js";
+import { flushHistory, loadHistory } from "./history.js";
 import { errorMessage } from "./errors.js";
 
 import { createRequire } from "module";
@@ -33,7 +33,7 @@ async function main(): Promise<void> {
   bot.setPermissionService(permissionService);
   permissionService.setBot(bot);
 
-  const restart = async (): Promise<void> => {
+  const doRestart = async (): Promise<void> => {
     console.log("Restarting...");
     await bot.stop();
     await mcpClient.disconnectAll();
@@ -55,6 +55,16 @@ async function main(): Promise<void> {
     }
     console.log("Restart complete");
     if (botError) throw botError;
+  };
+
+  // Overlapping restarts would leave an orphaned poller, so run them one at a
+  // time. Queued rather than shared: a restart requested after a config save
+  // must load that config, which the one in flight may have missed.
+  let lastRestart: Promise<void> = Promise.resolve();
+  const restart = (): Promise<void> => {
+    const run = lastRestart.then(doRestart);
+    lastRestart = run.catch(() => { /* reported to its own caller */ });
+    return run;
   };
 
   const app = createApi({
@@ -121,6 +131,7 @@ async function main(): Promise<void> {
     await bot.stop();
     await mcpClient.disconnectAll();
     await mcpServer.stop();
+    await flushHistory();
 
     console.log("Shutdown complete");
     process.exit(0);

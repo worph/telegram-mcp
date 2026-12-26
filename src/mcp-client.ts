@@ -80,6 +80,11 @@ export class MCPClient {
       this.transport = wrapTransport(rawTransport);
 
       await client.connect(this.transport);
+      // disconnect() ran during the handshake: do not resurrect this client.
+      if (this.client !== client) {
+        await client.close();
+        throw new Error("MCP client disconnected while connecting");
+      }
       // If the connection closes later, let the next callTool() reconnect.
       client.onclose = () => {
         if (this.client === client) {
@@ -96,11 +101,15 @@ export class MCPClient {
   }
 
   async disconnect(): Promise<void> {
-    if (this.client && this.connected) {
-      await this.client.close();
+    const { client, connecting } = this;
+    if (client && (this.connected || connecting)) {
+      // Drop the reference first so a handshake in flight sees it was cancelled.
       this.client = null;
       this.transport = null;
       this.connected = false;
+      await client.close();
+      // Closing aborts the handshake; its failure is reported to connect() callers.
+      await connecting?.catch(() => {});
       console.log("MCP Client disconnected");
     }
   }
