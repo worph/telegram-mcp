@@ -1,3 +1,6 @@
+// Default Web UI port; keep in sync with DEFAULT_PORT in src/types.ts
+const DEFAULT_PORT = 9634;
+
 // State
 let currentConfig = null;
 let currentStatus = null;
@@ -166,7 +169,7 @@ async function connectBot() {
         },
       },
       chatTargets: currentConfig?.chatTargets || [],
-      server: { port: 9634 },
+      server: currentConfig?.server || { port: DEFAULT_PORT },
     };
 
     const saveResponse = await apiFetch('/api/config', {
@@ -217,7 +220,7 @@ async function saveTelegram() {
       telegram: telegram,
       target: currentConfig.target,
       chatTargets: currentConfig.chatTargets || [],
-      server: { port: 9634 },
+      server: currentConfig?.server || { port: DEFAULT_PORT },
     };
 
     const response = await apiFetch('/api/config', {
@@ -527,10 +530,10 @@ async function resolveWebPermission(queryId, decision) {
     });
     if (!response.ok) {
       const result = await response.json();
-      console.error('Failed to resolve permission:', result.error);
+      showToast('Failed to resolve permission: ' + result.error, 'error');
     }
   } catch (err) {
-    console.error('Failed to resolve permission:', err);
+    showToast('Failed to resolve permission: ' + err.message, 'error');
   }
 }
 
@@ -899,8 +902,9 @@ async function tgtScanBeacon(key) {
   rerenderTarget(key);
   try {
     const res = await apiFetch('/api/beacon/discover');
-    const { servers } = await res.json();
-    m._beacon = servers || [];
+    const result = await res.json();
+    if (!res.ok) throw new Error(result.error || 'Discovery request failed');
+    m._beacon = result.servers || [];
     const claude = detectClaudeTool(m._beacon);
     if (claude) {
       m._beaconServerIdx = claude.serverIndex;
@@ -989,7 +993,7 @@ async function saveAll() {
     return;
   }
   try {
-    const cfg = { telegram, target, chatTargets, server: currentConfig.server || { port: 9634 } };
+    const cfg = { telegram, target, chatTargets, server: currentConfig?.server || { port: DEFAULT_PORT } };
     const res = await apiFetch('/api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cfg) });
     const result = await res.json();
     if (!res.ok) throw new Error(result.error || 'Failed to save');

@@ -14,9 +14,10 @@ function wrapTransport(inner: Transport): Transport {
     if ("method" in message && message.method === "notifications/initialized") {
       try {
         await originalSend(message);
-      } catch (err: any) {
+      } catch (err) {
         console.warn(
-          "MCP server does not support notifications/initialized, continuing anyway"
+          "notifications/initialized failed (some servers do not support it), continuing anyway:",
+          err instanceof Error ? err.message : err
         );
       }
       return;

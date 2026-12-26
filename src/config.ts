@@ -12,7 +12,7 @@ export function isPlaceholderConfig(config: Config): boolean {
 
 const DEFAULT_CONFIG: Config = {
   telegram: {
-    botToken: "000000000:XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+    botToken: PLACEHOLDER_TOKEN,
     mode: "polling",
     accessMode: "private",
     allowedUsers: [],

@@ -39,6 +39,8 @@ interface InternalQuestion extends AskQuestionRecord {
 // Questions stay open at most 24h
 export const MAX_QUESTION_TIMEOUT_SECONDS = 86_400;
 export const DEFAULT_QUESTION_TIMEOUT_SECONDS = 86_400;
+// Shorter requested timeouts are raised to this, so the user has time to reply
+const MIN_QUESTION_TIMEOUT_SECONDS = 10;
 // Long-poll cap per get_answer call — short enough to stay under default MCP
 // client and reverse-proxy timeouts, long enough to make polling cheap.
 export const MAX_WAIT_SECONDS = 240;
@@ -79,7 +81,7 @@ export function createQuestion(
 ): AskQuestionRecord {
   const ttlMs =
     Math.min(
-      Math.max(timeoutSeconds ?? DEFAULT_QUESTION_TIMEOUT_SECONDS, 10),
+      Math.max(timeoutSeconds ?? DEFAULT_QUESTION_TIMEOUT_SECONDS, MIN_QUESTION_TIMEOUT_SECONDS),
       MAX_QUESTION_TIMEOUT_SECONDS
     ) * 1000;
   const now = Date.now();
