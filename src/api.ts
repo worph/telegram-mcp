@@ -258,6 +258,11 @@ function createApiRouter(deps: ApiDependencies): Router {
         return;
       }
 
+      if (params.timeout !== undefined && !Number.isFinite(Number(params.timeout))) {
+        res.status(400).json({ error: "Invalid parameter: timeout must be a number of seconds" });
+        return;
+      }
+
       // Route by chatId: empty/absent/web-prefixed → web SSE, otherwise → Telegram
       const isWebChat = !params.chatId || params.chatId === "" || params.chatId.startsWith("web-");
       if (isWebChat) {

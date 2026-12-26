@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { Response } from "express";
 import { InlineKeyboard } from "grammy";
 import { TelegramBot } from "./bot.js";
+import { errorMessage } from "./errors.js";
 import {
   PendingPermission,
   PermissionRequest,
@@ -190,7 +191,7 @@ export class PermissionService {
     try {
       await botInstance.api.editMessageText(chatId, messageId, text, { parse_mode: "Markdown" });
     } catch (err) {
-      console.error("Failed to update permission message:", err);
+      console.error("Failed to update permission message:", errorMessage(err));
     }
   }
 }

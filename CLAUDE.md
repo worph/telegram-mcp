@@ -47,6 +47,7 @@ A button can opt into `lockOnTap: true` (callbackData buttons only). On the firs
 - **`src/ask-service.ts`** — In-memory registry for human-in-the-loop questions (`ask`/`get_answer` tools): question lifecycle (pending → answered/expired), long-poll waiters, 24h max TTL, purge ~1h after expiry.
 - **`src/template.ts`** — Recursively resolves `{{variable}}` placeholders in config params against `MessageContext`.
 - **`src/history.ts`** — Rolling per-chat transcript (incoming and outgoing messages) behind `get_chat_history`, persisted with debounced writes to `data/history.json` (`HISTORY_PATH`) and capped per chat (`HISTORY_MAX`).
+- **`src/errors.ts`** — `errorMessage()`: message-only text for logging errors. Never log grammY errors whole, they carry the bot token.
 - **`src/config.ts`** — Loads, validates and saves `config.json` (`CONFIG_PATH`); writes a placeholder default config when the file is missing, and masks the bot token for API responses.
 - **`src/types.ts`** — Zod schemas for config validation (`ConfigSchema`, `TelegramConfigSchema`, `TargetConfigSchema`) and TypeScript interfaces.
 - **`src/mcp-info.ts`** — Generates Markdown-formatted MCP connection info text.

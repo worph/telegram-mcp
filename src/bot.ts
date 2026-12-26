@@ -8,6 +8,7 @@ import { PermissionService } from "./permission-service.js";
 import { saveConfig, isPlaceholderConfig } from "./config.js";
 import { recordMessage } from "./history.js";
 import { tryResolveFromMessage } from "./ask-service.js";
+import { errorMessage } from "./errors.js";
 
 // Characters that must be escaped in MarkdownV2 outside of code blocks
 const MD_SPECIAL = /([_*\[\]()~`>#+\-=|{}.!\\])/g;
@@ -314,7 +315,7 @@ export class TelegramBot {
       // text handler waits for MCP → MCP waits for permission → permission
       // callback is queued behind the still-running text handler.
       this.handleTextMessage(ctx).catch((err) => {
-        console.error("Error in handleTextMessage:", err);
+        console.error("Error in handleTextMessage:", errorMessage(err));
       });
     });
 
@@ -374,10 +375,10 @@ export class TelegramBot {
         this.markMessageLocked(key); // set before any await to win double-tap races
         await ctx.answerCallbackQuery().catch(() => {});
         await this.lockMessageToChoice(ctx, data).catch((err) =>
-          console.error("Failed to lock message to chosen option:", err)
+          console.error("Failed to lock message to chosen option:", errorMessage(err))
         );
         this.handleCallbackQuery(ctx).catch((err) => {
-          console.error("Error in handleCallbackQuery:", err);
+          console.error("Error in handleCallbackQuery:", errorMessage(err));
         });
         return;
       }
@@ -389,12 +390,12 @@ export class TelegramBot {
       }
       // Fire-and-forget for the same anti-deadlock reason as text messages.
       this.handleCallbackQuery(ctx).catch((err) => {
-        console.error("Error in handleCallbackQuery:", err);
+        console.error("Error in handleCallbackQuery:", errorMessage(err));
       });
     });
 
     this.bot.catch((err) => {
-      console.error("Bot error:", err);
+      console.error("Bot error:", errorMessage(err));
       this.status.error = String(err);
     });
 
@@ -445,7 +446,7 @@ export class TelegramBot {
     } catch (err) {
       this.status.running = false;
       this.status.error = String(err);
-      console.error("Failed to start bot:", err);
+      console.error("Failed to start bot:", errorMessage(err));
       throw err;
     }
   }
@@ -458,7 +459,7 @@ export class TelegramBot {
         try {
           await this.bot.api.deleteWebhook();
         } catch (err) {
-          console.warn("Failed to delete webhook on stop:", err);
+          console.warn("Failed to delete webhook on stop:", errorMessage(err));
         }
       }
       await this.bot.stop();
@@ -751,7 +752,7 @@ export class TelegramBot {
         }
       }
     } catch (err) {
-      console.error("Error calling MCP tool:", err);
+      console.error("Error calling MCP tool:", errorMessage(err));
     }
   }
 

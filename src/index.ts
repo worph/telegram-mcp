@@ -7,6 +7,7 @@ import { MCPServer } from "./mcp-server.js";
 import { PermissionService, WebPermissionService } from "./permission-service.js";
 import { DEFAULT_PORT } from "./types.js";
 import { loadHistory } from "./history.js";
+import { errorMessage } from "./errors.js";
 
 import { createRequire } from "module";
 const _require = createRequire(import.meta.url);
@@ -128,6 +129,13 @@ async function main(): Promise<void> {
   process.on("SIGINT", () => shutdown("SIGINT"));
   process.on("SIGTERM", () => shutdown("SIGTERM"));
 }
+
+// Still fatal, as by default, but Node would print the whole error, and grammY
+// errors carry the bot token.
+process.on("unhandledRejection", (err) => {
+  console.error("Unhandled rejection:", errorMessage(err));
+  process.exit(1);
+});
 
 main().catch((err) => {
   console.error("Fatal error:", err);

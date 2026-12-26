@@ -471,7 +471,7 @@ function showPermissionDialog(req) {
   if (existing) existing.remove();
 
   const inputStr = JSON.stringify(req.toolInput, null, 2);
-  const timeoutSec = req.timeout || 60;
+  const timeoutSec = Number(req.timeout) || 60; // numeric: interpolated into innerHTML below
 
   const overlay = document.createElement('div');
   overlay.id = 'permission-overlay';
