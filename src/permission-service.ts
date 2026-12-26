@@ -87,7 +87,7 @@ export class PermissionService {
     }
 
     // No await between releasing the queryId above and storing it below
-    return new Promise<PermissionResponse>((resolve, reject) => {
+    return new Promise<PermissionResponse>((resolve) => {
       // Set up timeout
       const timeoutId = setTimeout(() => {
         this.handleTimeout(req.queryId);
@@ -100,7 +100,6 @@ export class PermissionService {
         messageId,
         toolName: req.toolName,
         resolve,
-        reject,
         timeoutId,
       };
 

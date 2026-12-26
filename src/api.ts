@@ -51,10 +51,6 @@ export function createApi(deps: ApiDependencies): express.Application {
   const apiRouter = createApiRouter(deps);
   app.use("/api", requireApiAuth, apiRouter);
 
-  app.get("/", (_req, res) => {
-    res.sendFile(path.join(__dirname, "../web/index.html"));
-  });
-
   return app;
 }
 

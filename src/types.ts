@@ -196,7 +196,6 @@ export interface PendingPermission {
   messageId: number;
   toolName: string;
   resolve: (response: PermissionResponse) => void;
-  reject: (error: Error) => void;
   timeoutId: NodeJS.Timeout;
 }
 
